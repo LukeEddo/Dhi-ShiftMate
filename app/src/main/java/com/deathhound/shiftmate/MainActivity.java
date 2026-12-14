@@ -2,93 +2,124 @@ package com.deathhound.shiftmate;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.TimePickerDialog;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
-import android.view.Gravity;
-import android.widget.Button;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.TimePicker;
 import android.widget.Toast;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String PREFS = "shiftmate_state";
     private static final String KEY_SHIFT_START = "shift_start";
     private static final String KEY_BREAK_START = "break_start";
+    private static final String KEY_ACTIVE_BREAK_PAID = "active_break_paid";
     private static final String KEY_UNPAID_BREAK = "unpaid_break_millis";
     private static final String KEY_BREAK_PAID = "break_paid";
     private static final String KEY_BREAK_POLICY_SET = "break_policy_set";
+    private static final String KEY_BREAKS = "break_periods";
     private static final String KEY_BASE_CENTS = "base_rate_cents";
     private static final String KEY_PERIOD_ANCHOR = "period_anchor";
     private static final String KEY_PERIOD_DAYS = "period_days";
-    private static final String KEY_LAST_ROSTER_UPDATE = "last_roster_update";
+    private static final String KEY_PAY_MODE = "pay_mode";
+    private static final String KEY_ROSTER_DATE = "roster_date";
+    private static final String KEY_ROSTER_SITE = "roster_site";
+    private static final String KEY_ROSTER_START = "roster_start";
+    private static final String KEY_ROSTER_FINISH = "roster_finish";
+    private static final String KEY_ROSTER_REST = "roster_rest";
+    private static final String KEY_ROSTER_UPDATE = "roster_update";
 
-    private static final int NAVY = Color.rgb(9, 20, 43);
-    private static final int PANEL = Color.rgb(16, 31, 59);
-    private static final int ORANGE = Color.rgb(255, 139, 0);
+    private static final int WIDTH = 953;
+    private static final int HEIGHT = 1650;
     private static final int WHITE = Color.WHITE;
-    private static final int MUTED = Color.rgb(205, 210, 220);
-    private static final int GREEN = Color.rgb(34, 157, 85);
-    private static final int RED = Color.rgb(190, 57, 48);
-    private static final int GREY = Color.rgb(95, 95, 95);
+    private static final int ORANGE = Color.rgb(255, 139, 0);
+    private static final int GREEN = Color.rgb(0, 205, 60);
+    private static final int GOLD = Color.rgb(255, 190, 0);
+    private static final int GREY = Color.rgb(145, 145, 145);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ArrayList<BreakPeriod> breakPeriods = new ArrayList<>();
     private ShiftStore store;
+    private HomeCanvas home;
     private long shiftStart;
     private long breakStart;
     private long unpaidBreakMillis;
-    private boolean breakPaid;
+    private boolean breaksPaid;
+    private boolean activeBreakPaid;
     private boolean breakPolicySet;
-    private boolean forgottenWarningShown;
-
-    private TextView statusView;
-    private TextView timerView;
-    private TextView todayRosterView;
-    private TextView fortnightHoursView;
-    private TextView grossPayView;
-    private TextView nextPaydayView;
-    private TextView rosterStatusView;
-    private Button startButton;
-    private Button breakButton;
-    private Button endButton;
+    private boolean rosterRestDay;
+    private long lastActionAt;
+    private String rosterDate = "";
+    private String rosterSite = "";
+    private String rosterStart = "";
+    private String rosterFinish = "";
+    private String rosterUpdate = "";
 
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            refresh();
+            if (home != null) {
+                home.invalidate();
+            }
             handler.postDelayed(this, 1000);
         }
     };
 
     @Override
-    protected void onCreate(Bundle savedState) {
-        super.onCreate(savedState);
-        getWindow().setStatusBarColor(NAVY);
-        getWindow().setNavigationBarColor(NAVY);
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         store = new ShiftStore(this);
         loadState();
-        buildScreen();
-        refresh();
+        home = new HomeCanvas(this);
+        setContentView(home);
         warnIfForgottenClockOff();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        forgottenWarningShown = false;
         handler.post(ticker);
     }
 
@@ -99,170 +130,135 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    private void buildScreen() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(NAVY);
-
-        LinearLayout page = column(16);
-        page.setPadding(dp(12), dp(16), dp(12), dp(12));
-
-        TextView masthead = text("DHI  SHIFTMATE", 28, ORANGE, true);
-        masthead.setGravity(Gravity.CENTER);
-        page.addView(masthead);
-
-        TextView motto = text(
-                "\"I'm not here coz I want to be, I'm here coz I need money to live.\"",
-                14, WHITE, false);
-        motto.setGravity(Gravity.CENTER);
-        page.addView(motto, margins(MATCH_PARENT, WRAP_CONTENT, 0, 4, 0, 12));
-
-        todayRosterView = text("TODAY'S ROSTER\nNo shift recorded", 17, WHITE, true);
-        page.addView(card(todayRosterView, 78), margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 10));
-
-        LinearLayout statusCard = column(4);
-        statusCard.setPadding(dp(14), dp(12), dp(14), dp(12));
-        statusCard.setBackgroundColor(PANEL);
-        statusCard.setMinimumHeight(dp(150));
-
-        statusView = text("SHIFT STATUS", 17, MUTED, true);
-        statusView.setGravity(Gravity.CENTER);
-        statusCard.addView(statusView);
-        timerView = text("00:00:00", 46, WHITE, true);
-        timerView.setGravity(Gravity.CENTER);
-        statusCard.addView(timerView);
-        TextView paidLabel = text("PAID SHIFT TIME", 16, MUTED, true);
-        paidLabel.setGravity(Gravity.CENTER);
-        statusCard.addView(paidLabel);
-
-        statusCard.setBackgroundResource(android.R.drawable.dialog_holo_dark_frame);
-        page.addView(statusCard, margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 12));
-
-        LinearLayout actionRow = row();
-        startButton = actionButton("START", GREEN);
-        breakButton = actionButton("☕ BREAK", ORANGE);
-        endButton = actionButton("END", RED);
-        startButton.setOnClickListener(v -> toggleShift());
-        breakButton.setOnClickListener(v -> toggleBreak());
-        endButton.setOnClickListener(v -> confirmClockOut());
-        actionRow.addView(startButton, margins(0, dp(68), 0, 0, dp(6), 0));
-        actionRow.addView(breakButton, margins(0, dp(68), dp(3), 0, dp(3), 0));
-        actionRow.addView(endButton, margins(0, dp(68), dp(6), 0, 0, 0));
-        page.addView(actionRow, margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 12));
-
-        LinearLayout metricsRow = row();
-        fortnightHoursView = text("0.00\nFORTNIGHT HOURS", 16, WHITE, true);
-        grossPayView = text("$0.00\nEST. GROSS PAY", 16, WHITE, true);
-        metricsRow.addView(metricCard(fortnightHoursView), margins(0, WRAP_CONTENT, 0, 0, dp(6), 0));
-        metricsRow.addView(metricCard(grossPayView), margins(0, WRAP_CONTENT, dp(6), 0, 0, 0));
-        page.addView(metricsRow, margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 10));
-
-        nextPaydayView = text("NEXT PAYDAY\n" + paydayText(), 17, WHITE, true);
-        page.addView(card(nextPaydayView, 68), margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 10));
-
-        rosterStatusView = text(
-                "ROSTER INTELLIGENCE\nBob Wolf - Roster import / status",
-                15, WHITE, true);
-        page.addView(card(rosterStatusView, 82), margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 12));
-
-        page.addView(bottomNav(), margins(MATCH_PARENT, WRAP_CONTENT, 0, 0, 0, 8));
-
-        TextView approval = text("FAT THUMB APPROVED", 24, ORANGE, true);
-        approval.setGravity(Gravity.CENTER);
-        page.addView(approval);
-
-        scroll.addView(page);
-        setContentView(scroll);
-    }
-
-    private LinearLayout card(TextView content, int heightDp) {
-        LinearLayout card = column(4);
-        card.setMinimumHeight(dp(heightDp));
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(10), dp(16), dp(10));
-        card.setBackgroundResource(android.R.drawable.dialog_holo_dark_frame);
-        card.addView(content);
-        return card;
-    }
-
-    private LinearLayout metricCard(TextView content) {
-        LinearLayout card = column(4);
-        card.setMinimumHeight(dp(78));
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setBackgroundResource(android.R.drawable.dialog_holo_dark_frame);
-        card.addView(content);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
-        card.setLayoutParams(params);
-        content.setGravity(Gravity.CENTER);
-        return card;
-    }
-
-    private void toggleShift() {
-        long now = System.currentTimeMillis();
-        if (shiftStart == 0) {
-            shiftStart = now;
-            unpaidBreakMillis = 0;
-            breakStart = 0;
-            breakPaid = false;
-            saveState();
-            refresh();
+    private void onHomeTap(float x, float y) {
+        if (y >= 713 && y <= 837) {
+            if (x >= 14 && x <= 324) {
+                startShift();
+            } else if (x >= 334 && x <= 624) {
+                toggleBreak();
+            } else if (x >= 633 && x <= 939) {
+                confirmClockOut();
+            }
+            return;
         }
+        if (y >= 1290 && y <= 1460) {
+            if (x < 190) {
+                home.invalidate();
+            } else if (x < 382) {
+                showRosterEditor();
+            } else if (x < 580) {
+                showShiftHistory();
+            } else if (x < 770) {
+                showPaySetup();
+            } else {
+                showSetup();
+            }
+        }
+    }
+
+    private boolean acceptTap() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastActionAt < 500) {
+            return false;
+        }
+        lastActionAt = now;
+        return true;
+    }
+
+    private void startShift() {
+        if (!acceptTap() || shiftStart != 0) {
+            return;
+        }
+        shiftStart = System.currentTimeMillis();
+        unpaidBreakMillis = 0;
+        breakStart = 0;
+        breakPeriods.clear();
+        saveState();
+        home.invalidate();
+        home.announceForAccessibility("Shift started");
     }
 
     private void toggleBreak() {
+        if (!acceptTap()) {
+            return;
+        }
         if (shiftStart == 0) {
-            Toast.makeText(this, "START a shift before taking a break.", Toast.LENGTH_SHORT).show();
+            toast("Start a shift before taking a break.");
             return;
         }
         if (!breakPolicySet) {
-            askBreakPolicy();
+            chooseBreakPolicy(true);
             return;
         }
-        long now = System.currentTimeMillis();
-        if (breakStart == 0) {
-            breakStart = now;
-        } else {
-            if (!breakPaid) {
-                unpaidBreakMillis += now - breakStart;
-            }
-            breakStart = 0;
-        }
-        saveState();
-        refresh();
+        toggleBreakState();
     }
 
-    private void askBreakPolicy() {
+    private void chooseBreakPolicy(boolean beginBreakAfterChoice) {
         new AlertDialog.Builder(this)
-                .setTitle("Break type")
-                .setMessage("Are breaks paid or unpaid?")
-                .setCancelable(true)
-                .setPositiveButton("PAID", (dialog, which) -> setBreakPolicy(true))
-                .setNegativeButton("UNPAID", (dialog, which) -> setBreakPolicy(false))
+                .setTitle("Break pay rule")
+                .setMessage("Are breaks paid or unpaid? Set this now or later in SETUP.")
+                .setPositiveButton("PAID", (dialog, which) -> {
+                    setBreakPolicy(true);
+                    if (beginBreakAfterChoice) {
+                        toggleBreakState();
+                    }
+                })
+                .setNegativeButton("UNPAID", (dialog, which) -> {
+                    setBreakPolicy(false);
+                    if (beginBreakAfterChoice) {
+                        toggleBreakState();
+                    }
+                })
                 .setNeutralButton("NOT YET", null)
                 .show();
     }
 
     private void setBreakPolicy(boolean paid) {
-        breakPaid = paid;
+        breaksPaid = paid;
         breakPolicySet = true;
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putBoolean(KEY_BREAK_PAID, paid)
                 .putBoolean(KEY_BREAK_POLICY_SET, true)
                 .apply();
-        toggleBreak();
+    }
+
+    private void toggleBreakState() {
+        long now = System.currentTimeMillis();
+        if (breakStart == 0) {
+            breakStart = now;
+            activeBreakPaid = breaksPaid;
+        } else {
+            closeCurrentBreak(now);
+        }
+        saveState();
+        home.invalidate();
+        home.announceForAccessibility(breakStart == 0 ? "Break ended" : "Break started");
+    }
+
+    private void closeCurrentBreak(long end) {
+        if (breakStart == 0) {
+            return;
+        }
+        BreakPeriod period = new BreakPeriod(breakStart, end, activeBreakPaid);
+        breakPeriods.add(period);
+        if (!period.paid) {
+            unpaidBreakMillis += Math.max(0, end - period.start);
+        }
+        breakStart = 0;
+        activeBreakPaid = false;
     }
 
     private void confirmClockOut() {
-        if (shiftStart == 0) {
+        if (shiftStart == 0 || !acceptTap()) {
             return;
         }
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("End shift?")
                 .setMessage("Clock off and save this shift?")
-                .setPositiveButton("YES", (dialog, which) -> endShift())
+                .setPositiveButton("YES", (ignored, which) -> endShift())
                 .setNegativeButton("NOT YET", null)
                 .show();
+        enlargeDialogButtons(dialog);
     }
 
     private void endShift() {
@@ -270,74 +266,24 @@ public class MainActivity extends Activity {
             return;
         }
         long now = System.currentTimeMillis();
-        long unpaid = unpaidBreakMillis;
-        if (breakStart != 0 && !breakPaid) {
-            unpaid += now - breakStart;
+        if (breakStart != 0) {
+            closeCurrentBreak(now);
         }
-        long paid = Math.max(0, now - shiftStart - unpaid);
-        store.saveShift(shiftStart, now, unpaid, paid);
-
+        long paid = Math.max(0, now - shiftStart - unpaidBreakMillis);
+        store.saveShift(shiftStart, now, unpaidBreakMillis, paid, breakPeriods);
         shiftStart = 0;
         breakStart = 0;
         unpaidBreakMillis = 0;
-        breakPaid = false;
+        breakPeriods.clear();
         saveState();
-        refresh();
-        Toast.makeText(this,
-                "Fuck this, I'm going home! So long, suckers!",
+        home.invalidate();
+        home.announceForAccessibility("Shift ended");
+        Toast.makeText(this, "Fuck this, I'm going home! So long, suckers!",
                 Toast.LENGTH_LONG).show();
     }
 
-    private void refresh() {
-        boolean running = shiftStart != 0;
-        boolean onBreak = breakStart != 0;
-
-        statusView.setText(onBreak ? "ON BREAK" : (running ? "SHIFT IN PROGRESS" : "NOT CLOCKED IN"));
-        timerView.setText(formatDuration(running
-                ? paidElapsed(System.currentTimeMillis())
-                : 0));
-
-        startButton.setText(running ? "STARTED" : "START");
-        startButton.setEnabled(!running);
-        startButton.setAlpha(running ? 0.55f : 1f);
-
-        breakButton.setEnabled(running);
-        breakButton.setText(onBreak ? "RESUME" : "☕ BREAK");
-        breakButton.setAlpha(running ? 1f : 0.55f);
-
-        endButton.setEnabled(running);
-        endButton.setBackgroundColor(running ? RED : GREY);
-        endButton.setAlpha(running ? 1f : 0.55f);
-
-        long[] period = currentPeriod();
-        long paidMillis = store.paidMillisInRange(period[0], period[1]);
-        if (shiftStart != 0 && shiftStart < period[1]) {
-            paidMillis += paidElapsed(System.currentTimeMillis());
-        }
-        double hours = paidMillis / 3600000d;
-        fortnightHoursView.setText(String.format(Locale.getDefault(),
-                "%.2f\nFORTNIGHT HOURS", hours));
-
-        int cents = baseRateCents();
-        long centsAmount = BigDecimal.valueOf(paidMillis)
-                .divide(BigDecimal.valueOf(3600000), 10, RoundingMode.HALF_UP)
-                .multiply(BigDecimal.valueOf(cents))
-                .setScale(0, RoundingMode.HALF_UP)
-                .longValue();
-        grossPayView.setText(String.format(Locale.US,
-                "$%.2f EST.\nEST. GROSS PAY", centsAmount / 100d));
-
-        nextPaydayView.setText("NEXT PAYDAY\n" + paydayText());
-        String update = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString(KEY_LAST_ROSTER_UPDATE, "Awaiting Bob Wolf roster update");
-        rosterStatusView.setText("ROSTER INTELLIGENCE\nBob Wolf - Roster import / status\n" + update);
-        todayRosterView.setText(running
-                ? "TODAY'S ROSTER\nShift active"
-                : "TODAY'S ROSTER\nNo shift recorded");
-    }
-
     private void warnIfForgottenClockOff() {
-        if (forgottenWarningShown || shiftStart == 0) {
+        if (shiftStart == 0) {
             return;
         }
         Calendar nextMorning = Calendar.getInstance();
@@ -347,109 +293,346 @@ public class MainActivity extends Activity {
         nextMorning.set(Calendar.MINUTE, 0);
         nextMorning.set(Calendar.SECOND, 0);
         nextMorning.set(Calendar.MILLISECOND, 0);
-
         if (System.currentTimeMillis() > nextMorning.getTimeInMillis()) {
-            forgottenWarningShown = true;
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle("Forgot to clock off?")
-                    .setMessage("This shift is still running from yesterday. Continue it or end and edit the time.")
-                    .setPositiveButton("CONTINUE", null)
-                    .setNegativeButton("END NOW", (dialog, which) -> confirmClockOut())
+                    .setMessage("Your shift from yesterday is still running. Check the finish time in HOURS after ending it.")
+                    .setPositiveButton("KEEP RUNNING", null)
+                    .setNegativeButton("END SHIFT", (ignored, which) -> confirmClockOut())
                     .show();
+            enlargeDialogButtons(dialog);
         }
     }
 
-    private void showSetup() {
-        LinearLayout layout = column(8);
-        layout.setPadding(dp(20), dp(12), dp(20), dp(12));
+    private void showRosterEditor() {
+        LinearLayout form = dialogForm();
+        EditText site = input("Work site");
+        EditText start = input("Roster start (e.g. 09:00)");
+        EditText finish = input("Roster finish (e.g. 17:00)");
+        EditText update = input("Roster update status / date");
+        site.setText(rosterSite);
+        start.setText(rosterStart);
+        finish.setText(rosterFinish);
+        update.setText(rosterUpdate);
+        CheckBox rest = new CheckBox(this);
+        rest.setText("REST DAY - NO SHIFT");
+        rest.setTextColor(WHITE);
+        rest.setTextSize(18);
+        rest.setChecked(rosterRestDay);
+        form.addView(site);
+        form.addView(start);
+        form.addView(finish);
+        form.addView(rest);
+        form.addView(update);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("TODAY'S ROSTER")
+                .setView(form)
+                .setPositiveButton("SAVE", (ignored, which) -> {
+                    rosterSite = site.getText().toString().trim();
+                    rosterStart = start.getText().toString().trim();
+                    rosterFinish = finish.getText().toString().trim();
+                    rosterRestDay = rest.isChecked();
+                    rosterUpdate = update.getText().toString().trim();
+                    rosterDate = LocalDate.now().toString();
+                    saveRoster();
+                    home.invalidate();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+        enlargeDialogButtons(dialog);
+    }
 
-        EditText rate = editText("Base hourly rate, for example 30.00");
-        int cents = baseRateCents();
-        rate.setText(cents == 0 ? "" : String.format(Locale.US, "%.2f", cents / 100d));
+    private void showShiftHistory() {
+        List<ShiftRecord> shifts = store.getShifts();
+        if (shifts.isEmpty()) {
+            toast("No completed shifts yet.");
+            return;
+        }
+        String[] labels = new String[shifts.size()];
+        SimpleDateFormat format = new SimpleDateFormat("EEE d MMM, HH:mm", Locale.getDefault());
+        for (int i = 0; i < shifts.size(); i++) {
+            ShiftRecord shift = shifts.get(i);
+            labels[i] = format.format(new Date(shift.start)) + " - "
+                    + format.format(new Date(shift.end)) + "  "
+                    + formatDuration(shift.paidMillis);
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("HOURS - tap a shift to edit")
+                .setItems(labels, (ignored, index) -> showShiftOptions(shifts.get(index)))
+                .setNegativeButton("CLOSE", null)
+                .show();
+        enlargeDialogButtons(dialog);
+    }
 
-        EditText periodDays = editText("Fortnight length in days");
-        periodDays.setInputType(InputType.TYPE_CLASS_NUMBER);
-        periodDays.setText(String.valueOf(getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getInt(KEY_PERIOD_DAYS, 14)));
-
-        layout.addView(rate);
-        layout.addView(periodDays);
-
-        new AlertDialog.Builder(this)
-                .setTitle("SETUP")
-                .setView(layout)
-                .setPositiveButton("SAVE", (dialog, which) -> {
-                    try {
-                        BigDecimal dollars = new BigDecimal(rate.getText().toString().trim());
-                        int centsValue = dollars.movePointRight(2)
-                                .setScale(0, RoundingMode.HALF_UP).intValue();
-                        int days = Integer.parseInt(periodDays.getText().toString().trim());
-                        if (centsValue < 0 || days < 1) {
-                            throw new NumberFormatException();
-                        }
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                .putInt(KEY_BASE_CENTS, centsValue)
-                                .putInt(KEY_PERIOD_DAYS, days)
-                                .apply();
-                        refresh();
-                    } catch (Exception exception) {
-                        Toast.makeText(this, "Enter a valid rate and period.", Toast.LENGTH_LONG).show();
+    private void showShiftOptions(ShiftRecord shift) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Saved shift")
+                .setItems(new String[]{"EDIT TIMES", "DELETE SHIFT"}, (ignored, choice) -> {
+                    if (choice == 0) {
+                        editShift(shift);
+                    } else {
+                        confirmDeleteShift(shift);
                     }
                 })
                 .setNegativeButton("CANCEL", null)
                 .show();
+        enlargeDialogButtons(dialog);
     }
 
-    private LinearLayout bottomNav() {
-        LinearLayout nav = row();
-        String[] labels = {"HOME", "ROSTER", "HOURS", "PAY", "SETUP"};
-        for (String label : labels) {
-            Button button = new Button(this);
-            button.setText(label);
-            button.setTextSize(11);
-            button.setTextColor(label.equals("HOME") ? ORANGE : WHITE);
-            button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            button.setAllCaps(true);
-            button.setBackgroundColor(PANEL);
-            button.setOnClickListener(v -> {
-                if (label.equals("SETUP")) {
-                    showSetup();
-                } else if (!label.equals("HOME")) {
-                    Toast.makeText(this, label + " screen: ready for SDJ layout", Toast.LENGTH_SHORT).show();
+    private void confirmDeleteShift(ShiftRecord shift) {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Delete saved shift?")
+                .setMessage("This permanently removes the shift and its break records.")
+                .setPositiveButton("DELETE", (ignored, which) -> {
+                    if (store.deleteShift(shift.id)) {
+                        home.invalidate();
+                        toast("Shift deleted.");
+                    }
+                })
+                .setNegativeButton("KEEP", null)
+                .show();
+        enlargeDialogButtons(dialog);
+    }
+
+    private void editShift(ShiftRecord shift) {
+        Calendar originalStart = Calendar.getInstance();
+        originalStart.setTimeInMillis(shift.start);
+        Calendar originalEnd = Calendar.getInstance();
+        originalEnd.setTimeInMillis(shift.end);
+        boolean use24Hour = DateFormat.is24HourFormat(this);
+
+        TimePickerDialog startDialog = new TimePickerDialog(this,
+                (TimePicker view, int hour, int minute) -> {
+                    Calendar correctedStart = Calendar.getInstance();
+                    correctedStart.setTimeInMillis(shift.start);
+                    correctedStart.set(Calendar.HOUR_OF_DAY, hour);
+                    correctedStart.set(Calendar.MINUTE, minute);
+                    correctedStart.set(Calendar.SECOND, 0);
+                    correctedStart.set(Calendar.MILLISECOND, 0);
+                    TimePickerDialog finishDialog = new TimePickerDialog(this,
+                            (finishView, finishHour, finishMinute) -> {
+                                Calendar correctedEnd = Calendar.getInstance();
+                                correctedEnd.setTimeInMillis(shift.end);
+                                correctedEnd.set(Calendar.HOUR_OF_DAY, finishHour);
+                                correctedEnd.set(Calendar.MINUTE, finishMinute);
+                                correctedEnd.set(Calendar.SECOND, 0);
+                                correctedEnd.set(Calendar.MILLISECOND, 0);
+                                if (correctedEnd.getTimeInMillis()
+                                        <= correctedStart.getTimeInMillis()) {
+                                    correctedEnd.add(Calendar.DATE, 1);
+                                }
+                                if (store.updateShift(shift.id,
+                                        correctedStart.getTimeInMillis(),
+                                        correctedEnd.getTimeInMillis())) {
+                                    home.invalidate();
+                                    toast("Shift times updated.");
+                                }
+                            }, originalEnd.get(Calendar.HOUR_OF_DAY),
+                            originalEnd.get(Calendar.MINUTE), use24Hour);
+                    finishDialog.setTitle("Correct finish time");
+                    finishDialog.show();
+                }, originalStart.get(Calendar.HOUR_OF_DAY),
+                originalStart.get(Calendar.MINUTE), use24Hour);
+        startDialog.setTitle("Correct start time");
+        startDialog.show();
+    }
+
+    private void showPaySetup() {
+        showSetup();
+    }
+
+    private void showSetup() {
+        LinearLayout form = dialogForm();
+
+        EditText rate = input("Base hourly rate (e.g. 30.00)");
+        rate.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        int cents = getPreferences().getInt(KEY_BASE_CENTS, 0);
+        if (cents > 0) {
+            rate.setText(String.format(Locale.US, "%.2f", cents / 100d));
+        }
+
+        EditText anchor = input("Pay period start date (YYYY-MM-DD)");
+        anchor.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        anchor.setText(getPreferences().getString(KEY_PERIOD_ANCHOR, ""));
+
+        EditText days = input("Pay period length in days");
+        days.setInputType(InputType.TYPE_CLASS_NUMBER);
+        int savedDays = getPreferences().getInt(KEY_PERIOD_DAYS, 0);
+        if (savedDays > 0) {
+            days.setText(String.valueOf(savedDays));
+        }
+
+        Spinner breakPolicy = spinner(new String[]{
+                "Break pay rule: not set", "Breaks are paid", "Breaks are unpaid"
+        });
+        if (breakPolicySet) {
+            breakPolicy.setSelection(breaksPaid ? 1 : 2);
+        }
+
+        Spinner payMode = spinner(new String[]{
+                "Estimate method: not set",
+                "Base-rate-only estimate",
+                "Penalty / overtime rates (not configured)"
+        });
+        String mode = getPreferences().getString(KEY_PAY_MODE, "");
+        if ("BASE_ONLY".equals(mode)) {
+            payMode.setSelection(1);
+        } else if ("PENALTIES".equals(mode)) {
+            payMode.setSelection(2);
+        }
+
+        TextView note = new TextView(this);
+        note.setText("Penalty, overtime and weekend rates are not implemented. Select base-rate-only estimate only if approved.");
+        note.setTextColor(MUTED);
+        note.setTextSize(15);
+
+        form.addView(rate);
+        form.addView(anchor);
+        form.addView(days);
+        form.addView(breakPolicy);
+        form.addView(payMode);
+        form.addView(note);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("SETUP")
+                .setView(form)
+                .setPositiveButton("SAVE", null)
+                .setNegativeButton("CANCEL", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    int rateCents = 0;
+                    String rateValue = rate.getText().toString().trim();
+                    if (!rateValue.isEmpty()) {
+                        rateCents = new BigDecimal(rateValue).movePointRight(2)
+                                .setScale(0, RoundingMode.HALF_UP).intValueExact();
+                        if (rateCents < 0) {
+                            throw new IllegalArgumentException();
+                        }
+                    }
+                    String anchorValue = anchor.getText().toString().trim();
+                    int periodDays = 0;
+                    if (!anchorValue.isEmpty() || !days.getText().toString().trim().isEmpty()) {
+                        LocalDate.parse(anchorValue);
+                        periodDays = Integer.parseInt(days.getText().toString().trim());
+                        if (periodDays < 1) {
+                            throw new IllegalArgumentException();
+                        }
+                    }
+
+                    String payModeValue = "";
+                    if (payMode.getSelectedItemPosition() == 1) {
+                        payModeValue = "BASE_ONLY";
+                    } else if (payMode.getSelectedItemPosition() == 2) {
+                        payModeValue = "PENALTIES";
+                    }
+
+                    android.content.SharedPreferences.Editor editor =
+                            getPreferences().edit().putInt(KEY_BASE_CENTS, rateCents)
+                                    .putString(KEY_PAY_MODE, payModeValue);
+                    if (anchorValue.isEmpty() && periodDays == 0) {
+                        editor.remove(KEY_PERIOD_ANCHOR).remove(KEY_PERIOD_DAYS);
+                    } else {
+                        editor.putString(KEY_PERIOD_ANCHOR, anchorValue)
+                                .putInt(KEY_PERIOD_DAYS, periodDays);
+                    }
+                    editor.apply();
+
+                    int breakSelection = breakPolicy.getSelectedItemPosition();
+                    if (breakSelection > 0) {
+                        setBreakPolicy(breakSelection == 1);
+                    } else {
+                        breakPolicySet = false;
+                        breaksPaid = false;
+                        getPreferences().edit()
+                                .putBoolean(KEY_BREAK_POLICY_SET, false)
+                                .remove(KEY_BREAK_PAID)
+                                .apply();
+                    }
+                    home.invalidate();
+                    dialog.dismiss();
+                } catch (Exception exception) {
+                    toast("Check the rate, period start date, and period length.");
                 }
             });
-            nav.addView(button, margins(0, dp(62), dp(2), 0, dp(2), 0));
-        }
-        return nav;
-    }
-
-    private long paidElapsed(long now) {
-        long excluded = unpaidBreakMillis
-                + (breakStart != 0 && !breakPaid ? now - breakStart : 0);
-        return Math.max(0, now - shiftStart - excluded);
-    }
-
-    private int baseRateCents() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_BASE_CENTS, 0);
+        });
+        dialog.show();
+        enlargeDialogButtons(dialog);
     }
 
     private long[] currentPeriod() {
-        int days = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_PERIOD_DAYS, 14);
-        Calendar now = Calendar.getInstance();
-        now.set(Calendar.HOUR_OF_DAY, 0);
-        now.set(Calendar.MINUTE, 0);
-        now.set(Calendar.SECOND, 0);
-        now.set(Calendar.MILLISECOND, 0);
-
-        while (now.get(Calendar.DAY_OF_WEEK) != Calendar.WEDNESDAY) {
-            now.add(Calendar.DATE, -1);
+        String anchorText = getPreferences().getString(KEY_PERIOD_ANCHOR, "");
+        int days = getPreferences().getInt(KEY_PERIOD_DAYS, 0);
+        if (anchorText.isEmpty() || days < 1) {
+            return null;
         }
-        long end = now.getTimeInMillis();
-        long start = now.getTimeInMillis();
-        now.setTimeInMillis(end);
-        now.add(Calendar.DATE, -days);
-        start = now.getTimeInMillis();
-        return new long[]{start, end};
+        try {
+            LocalDate anchor = LocalDate.parse(anchorText);
+            LocalDate today = LocalDate.now();
+            long sinceAnchor = ChronoUnit.DAYS.between(anchor, today);
+            if (sinceAnchor < 0) {
+                return null;
+            }
+            long periodIndex = sinceAnchor / days;
+            LocalDate start = anchor.plusDays(periodIndex * days);
+            LocalDate end = start.plusDays(days);
+            ZoneId zone = ZoneId.systemDefault();
+            return new long[]{
+                    start.atStartOfDay(zone).toInstant().toEpochMilli(),
+                    end.atStartOfDay(zone).toInstant().toEpochMilli()
+            };
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private long activePaidMillis(long rangeStart, long rangeEnd, long now) {
+        long activeEnd = Math.min(now, rangeEnd);
+        long activeStart = Math.max(shiftStart, rangeStart);
+        if (activeEnd <= activeStart) {
+            return 0;
+        }
+        long unpaid = overlapOfUnpaidBreaks(activeStart, activeEnd, now);
+        return Math.max(0, activeEnd - activeStart - unpaid);
+    }
+
+    private long overlapOfUnpaidBreaks(long rangeStart, long rangeEnd, long now) {
+        long total = 0;
+        for (BreakPeriod period : breakPeriods) {
+            if (!period.paid) {
+                total += overlap(rangeStart, rangeEnd, period.start, period.end);
+            }
+        }
+        if (breakStart != 0 && !activeBreakPaid) {
+            total += overlap(rangeStart, rangeEnd, breakStart, Math.min(now, rangeEnd));
+        }
+        return total;
+    }
+
+    private long overlap(long startA, long endA, long startB, long endB) {
+        return Math.max(0, Math.min(endA, endB) - Math.max(startA, startB));
+    }
+
+    private String rosterLine() {
+        if (!LocalDate.now().toString().equals(rosterDate)) {
+            return "NO ROSTER ENTERED - SET TODAY'S ROSTER";
+        }
+        if (rosterRestDay) {
+            return "REST DAY - NO SHIFT";
+        }
+        String time = (rosterStart.isEmpty() && rosterFinish.isEmpty())
+                ? "" : rosterStart + " - " + rosterFinish;
+        if (!rosterSite.isEmpty() && !time.isEmpty()) {
+            return rosterSite + "  |  " + time;
+        }
+        if (!rosterSite.isEmpty()) {
+            return rosterSite;
+        }
+        if (!time.isEmpty()) {
+            return time;
+        }
+        return "NO ROSTER ENTERED - SET TODAY'S ROSTER";
     }
 
     private String paydayText() {
@@ -458,155 +641,534 @@ public class MainActivity extends Activity {
         date.set(Calendar.MINUTE, 0);
         date.set(Calendar.SECOND, 0);
         date.set(Calendar.MILLISECOND, 0);
-        while (date.get(Calendar.DAY_OF_WEEK) != Calendar.WEDNESDAY
-                || date.getTimeInMillis() <= System.currentTimeMillis()) {
+        do {
             date.add(Calendar.DATE, 1);
-        }
-        return String.format(Locale.getDefault(), "%02d/%02d/%04d",
-                date.get(Calendar.DATE), date.get(Calendar.MONTH) + 1,
-                date.get(Calendar.YEAR));
-    }
-
-    private void loadState() {
-        android.content.SharedPreferences prefs =
-                getSharedPreferences(PREFS, MODE_PRIVATE);
-        shiftStart = prefs.getLong(KEY_SHIFT_START, 0);
-        breakStart = prefs.getLong(KEY_BREAK_START, 0);
-        unpaidBreakMillis = prefs.getLong(KEY_UNPAID_BREAK, 0);
-        breakPaid = prefs.getBoolean(KEY_BREAK_PAID, false);
-        breakPolicySet = prefs.getBoolean(KEY_BREAK_POLICY_SET, false);
-    }
-
-    private void saveState() {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putLong(KEY_SHIFT_START, shiftStart)
-                .putLong(KEY_BREAK_START, breakStart)
-                .putLong(KEY_UNPAID_BREAK, unpaidBreakMillis)
-                .apply();
+        } while (date.get(Calendar.DAY_OF_WEEK) != Calendar.WEDNESDAY);
+        return new SimpleDateFormat("EEE d MMM yyyy", Locale.getDefault())
+                .format(date.getTime());
     }
 
     private String formatDuration(long millis) {
         long seconds = millis / 1000;
-        long hours = seconds / 3600;
-        long minutes = (seconds % 3600) / 60;
-        long remaining = seconds % 60;
         return String.format(Locale.getDefault(), "%02d:%02d:%02d",
-                hours, minutes, remaining);
+                seconds / 3600, (seconds % 3600) / 60, seconds % 60);
     }
 
-    private TextView text(String value, int sizeSp, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(sizeSp);
-        view.setTextColor(color);
-        view.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
-        return view;
+    private String timeText(long millis) {
+        return new SimpleDateFormat("HH:mm", Locale.getDefault())
+                .format(new Date(millis));
     }
 
-    private EditText editText(String hint) {
-        EditText view = new EditText(this);
-        view.setHint(hint);
-        view.setTextSize(18);
-        view.setTextColor(WHITE);
-        view.setHintTextColor(MUTED);
-        view.setInputType(InputType.TYPE_CLASS_NUMBER
-                | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        return view;
+    private void loadState() {
+        android.content.SharedPreferences prefs = getPreferences();
+        shiftStart = prefs.getLong(KEY_SHIFT_START, 0);
+        breakStart = prefs.getLong(KEY_BREAK_START, 0);
+        unpaidBreakMillis = prefs.getLong(KEY_UNPAID_BREAK, 0);
+        breaksPaid = prefs.getBoolean(KEY_BREAK_PAID, false);
+        breakPolicySet = prefs.getBoolean(KEY_BREAK_POLICY_SET, false);
+        activeBreakPaid = prefs.getBoolean(KEY_ACTIVE_BREAK_PAID,
+                breakStart != 0 && breaksPaid);
+        rosterDate = prefs.getString(KEY_ROSTER_DATE, "");
+        rosterSite = prefs.getString(KEY_ROSTER_SITE, "");
+        rosterStart = prefs.getString(KEY_ROSTER_START, "");
+        rosterFinish = prefs.getString(KEY_ROSTER_FINISH, "");
+        rosterRestDay = prefs.getBoolean(KEY_ROSTER_REST, false);
+        rosterUpdate = prefs.getString(KEY_ROSTER_UPDATE, "");
+        breakPeriods.clear();
+        String serialized = prefs.getString(KEY_BREAKS, "[]");
+        try {
+            org.json.JSONArray saved = new org.json.JSONArray(serialized);
+            for (int i = 0; i < saved.length(); i++) {
+                org.json.JSONObject item = saved.getJSONObject(i);
+                breakPeriods.add(new BreakPeriod(item.getLong("start"),
+                        item.getLong("end"), item.getBoolean("paid")));
+            }
+        } catch (org.json.JSONException exception) {
+            breakPeriods.clear();
+        }
     }
 
-    private Button actionButton(String label, int color) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(20);
-        button.setTextColor(WHITE);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setAllCaps(true);
-        button.setBackgroundColor(color);
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(0, dp(68), 1);
-        button.setLayoutParams(params);
-        return button;
+    private void saveState() {
+        org.json.JSONArray saved = new org.json.JSONArray();
+        for (BreakPeriod period : breakPeriods) {
+            org.json.JSONObject item = new org.json.JSONObject();
+            try {
+                item.put("start", period.start);
+                item.put("end", period.end);
+                item.put("paid", period.paid);
+                saved.put(item);
+            } catch (org.json.JSONException exception) {
+                throw new IllegalStateException("Could not save break time", exception);
+            }
+        }
+        getPreferences().edit()
+                .putLong(KEY_SHIFT_START, shiftStart)
+                .putLong(KEY_BREAK_START, breakStart)
+                .putBoolean(KEY_ACTIVE_BREAK_PAID, activeBreakPaid)
+                .putLong(KEY_UNPAID_BREAK, unpaidBreakMillis)
+                .putString(KEY_BREAKS, saved.toString())
+                .apply();
     }
 
-    private LinearLayout row() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.HORIZONTAL);
-        layout.setWeightSum(3);
-        return layout;
+    private void saveRoster() {
+        getPreferences().edit()
+                .putString(KEY_ROSTER_DATE, rosterDate)
+                .putString(KEY_ROSTER_SITE, rosterSite)
+                .putString(KEY_ROSTER_START, rosterStart)
+                .putString(KEY_ROSTER_FINISH, rosterFinish)
+                .putBoolean(KEY_ROSTER_REST, rosterRestDay)
+                .putString(KEY_ROSTER_UPDATE, rosterUpdate)
+                .apply();
     }
 
-    private LinearLayout column(int weightSum) {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setWeightSum(weightSum);
-        return layout;
+    private android.content.SharedPreferences getPreferences() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
-    private LinearLayout.LayoutParams margins(
-            int width, int height, int left, int top, int right, int bottom) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
-        params.setMargins(dp(left), dp(top), dp(right), dp(bottom));
-        return params;
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private LinearLayout dialogForm() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(18);
+        form.setPadding(padding, dp(8), padding, dp(8));
+        return form;
+    }
+
+    private EditText input(String hint) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setTextSize(18);
+        field.setSingleLine(true);
+        return field;
+    }
+
+    private Spinner spinner(String[] options) {
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        spinner.setMinimumHeight(dp(54));
+        return spinner;
+    }
+
+    private void enlargeDialogButtons(AlertDialog dialog) {
+        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE,
+                AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button button = dialog.getButton(which);
+            if (button != null) {
+                button.setTextSize(18);
+                button.setMinHeight(dp(56));
+            }
+        }
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private static final int MATCH_PARENT = LinearLayout.LayoutParams.MATCH_PARENT;
-    private static final int WRAP_CONTENT = LinearLayout.LayoutParams.WRAP_CONTENT;
+    private static final class BreakPeriod {
+        final long start;
+        final long end;
+        final boolean paid;
 
-    private static class ShiftStore extends SQLiteOpenHelper {
+        BreakPeriod(long start, long end, boolean paid) {
+            this.start = start;
+            this.end = end;
+            this.paid = paid;
+        }
+    }
+
+    private static final class ShiftRecord {
+        final long id;
+        final long start;
+        final long end;
+        final long unpaidMillis;
+        final long paidMillis;
+
+        ShiftRecord(long id, long start, long end, long unpaidMillis, long paidMillis) {
+            this.id = id;
+            this.start = start;
+            this.end = end;
+            this.unpaidMillis = unpaidMillis;
+            this.paidMillis = paidMillis;
+        }
+    }
+
+    private final class HomeCanvas extends View {
+        private final Bitmap artwork;
+        private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shapePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float scale = 1f;
+        private float offsetX;
+        private float offsetY;
+        private int downTarget;
+
+        HomeCanvas(Context context) {
+            super(context);
+            Bitmap decoded;
+            try (java.io.InputStream input = getAssets().open("ShiftMate_HomeScreen.png")) {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;
+                decoded = BitmapFactory.decodeStream(input, null, options);
+            } catch (java.io.IOException exception) {
+                throw new IllegalStateException("Unable to load ShiftMate home artwork", exception);
+            }
+            if (decoded == null || decoded.getWidth() != WIDTH || decoded.getHeight() != HEIGHT) {
+                throw new IllegalStateException("ShiftMate home artwork has unexpected dimensions");
+            }
+            artwork = decoded;
+            setFocusable(true);
+            setContentDescription("ShiftMate home. Tap Start, Break or End, or use the bottom navigation.");
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.drawColor(Color.BLACK);
+            scale = Math.min(getWidth() / (float) WIDTH, getHeight() / (float) HEIGHT);
+            offsetX = (getWidth() - WIDTH * scale) / 2f;
+            offsetY = (getHeight() - HEIGHT * scale) / 2f;
+            canvas.save();
+            canvas.translate(offsetX, offsetY);
+            canvas.scale(scale, scale);
+            canvas.drawBitmap(artwork, 0, 0, imagePaint);
+            drawLiveText(canvas);
+            canvas.restore();
+        }
+
+        private void drawLiveText(Canvas canvas) {
+            drawFit(canvas, "TODAY'S ROSTER", 202, 337, 38, 730, WHITE, true, false);
+            drawFit(canvas, rosterLine(), 202, 385, 27, 716, WHITE, false, false);
+
+            boolean running = shiftStart != 0;
+            boolean onBreak = breakStart != 0;
+            int statusColor = !running ? GREY : (onBreak ? GOLD : GREEN);
+            shapePaint.setColor(statusColor);
+            shapePaint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(319, 483, 16, shapePaint);
+            shapePaint.setColor(WHITE);
+            shapePaint.setStyle(Paint.Style.STROKE);
+            shapePaint.setStrokeWidth(4);
+            canvas.drawCircle(319, 483, 20, shapePaint);
+            shapePaint.setStyle(Paint.Style.FILL);
+            drawFit(canvas, onBreak ? "ON BREAK" : (running ? "SHIFT STATUS" : "NOT CLOCKED IN"),
+                    367, 500, 35, 510, WHITE, true, false);
+            drawFit(canvas, "SHIFT TIMER", 476, 542, 25, 500, WHITE, true, true);
+            long elapsed = running
+                    ? Math.max(0, System.currentTimeMillis() - shiftStart
+                    - unpaidBreakMillis
+                    - (breakStart != 0 && !activeBreakPaid
+                    ? System.currentTimeMillis() - breakStart : 0))
+                    : 0;
+            drawFit(canvas, formatDuration(elapsed), 476, 600, 78, 650, WHITE, true, true);
+            drawFit(canvas, "PAID SHIFT TIME", 476, 655, 34, 540, WHITE, true, true);
+
+            if (!running) {
+                shapePaint.setColor(Color.argb(150, 100, 100, 100));
+                canvas.drawRoundRect(new RectF(635, 714, 937, 834),
+                        20, 20, shapePaint);
+            }
+
+            long[] period = currentPeriod();
+            long periodMillis = period == null ? 0
+                    : store.paidMillisInRange(period[0], period[1]);
+            if (period != null && running) {
+                periodMillis += activePaidMillis(period[0], period[1],
+                        System.currentTimeMillis());
+            }
+
+            drawFit(canvas, "FORTNIGHT HOURS", 168, 908, 31, 295, WHITE, true, false);
+            String hours = period == null ? "SET PERIOD IN SETUP"
+                    : String.format(Locale.getDefault(), "%.2f hours", periodMillis / 3600000d);
+            drawFit(canvas, hours, 168, 959, period == null ? 20 : 29,
+                    292, period == null ? MUTED : WHITE, true, false);
+
+            drawFit(canvas, "EST. GROSS PAY", 649, 908, 31, 275, WHITE, true, false);
+            int rateCents = getPreferences().getInt(KEY_BASE_CENTS, 0);
+            String payMode = getPreferences().getString(KEY_PAY_MODE, "");
+            String gross;
+            int grossColor = WHITE;
+            if (period == null) {
+                gross = "SET PAY PERIOD";
+                grossColor = MUTED;
+            } else if (rateCents <= 0) {
+                gross = "SET BASE RATE";
+                grossColor = MUTED;
+            } else if (!"BASE_ONLY".equals(payMode)) {
+                gross = "ESTIMATE NOT CONFIGURED";
+                grossColor = MUTED;
+            } else {
+                long cents = BigDecimal.valueOf(periodMillis)
+                        .multiply(BigDecimal.valueOf(rateCents))
+                        .divide(BigDecimal.valueOf(3600000), 0, RoundingMode.HALF_UP)
+                        .longValue();
+                gross = String.format(Locale.US, "$%.2f EST.", cents / 100d);
+            }
+            drawFit(canvas, gross, 649, 959, 28, 275, grossColor, true, false);
+
+            drawFit(canvas, "NEXT PAYDAY", 228, 1053, 35, 670, WHITE, true, false);
+            drawFit(canvas, paydayText(), 228, 1095, 28, 670, WHITE, false, false);
+
+            drawFit(canvas, "ROSTER INTELLIGENCE", 229, 1191, 34, 670, WHITE, true, false);
+            drawFit(canvas, "Bob Wolf \u2022 Roster import / status",
+                    229, 1235, 27, 680, WHITE, false, false);
+            String update = rosterUpdate.isEmpty()
+                    ? "Awaiting roster update" : rosterUpdate;
+            drawFit(canvas, update, 229, 1260, 20, 675, MUTED, false, false);
+        }
+
+        private void drawFit(Canvas canvas, String value, float x, float baseline,
+                             float size, float maxWidth, int color, boolean bold,
+                             boolean centered) {
+            textPaint.setColor(color);
+            textPaint.setTextSize(size);
+            textPaint.setTypeface(Typeface.create("sans-serif-condensed",
+                    bold ? Typeface.BOLD : Typeface.NORMAL));
+            textPaint.setTextAlign(centered ? Paint.Align.CENTER : Paint.Align.LEFT);
+            if (textPaint.measureText(value) > maxWidth) {
+                textPaint.setTextSize(size * maxWidth / textPaint.measureText(value));
+            }
+            canvas.drawText(value, x, baseline, textPaint);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            float imageX = (event.getX() - offsetX) / scale;
+            float imageY = (event.getY() - offsetY) / scale;
+            if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                downTarget = targetAt(imageX, imageY);
+                return downTarget != 0;
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                int target = targetAt(imageX, imageY);
+                if (target != 0 && target == downTarget) {
+                    performClick();
+                    onHomeTap(imageX, imageY);
+                }
+                downTarget = 0;
+                return true;
+            }
+            if (event.getAction() == MotionEvent.ACTION_CANCEL) {
+                downTarget = 0;
+                return true;
+            }
+            return true;
+        }
+
+        private int targetAt(float x, float y) {
+            if (y >= 713 && y <= 837) {
+                if (x >= 14 && x <= 324) {
+                    return 1;
+                }
+                if (x >= 334 && x <= 624 && shiftStart != 0) {
+                    return 2;
+                }
+                if (x >= 633 && x <= 939 && shiftStart != 0) {
+                    return 3;
+                }
+            }
+            if (y >= 1290 && y <= 1460 && x >= 16 && x <= 937) {
+                return 4;
+            }
+            return 0;
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+    }
+
+    private final class ShiftStore extends SQLiteOpenHelper {
         private static final String DATABASE = "shiftmate.db";
-        private static final int VERSION = 1;
+        private static final int VERSION = 2;
 
-        ShiftStore(Activity context) {
+        ShiftStore(Context context) {
             super(context, DATABASE, null, VERSION);
         }
 
         @Override
         public void onCreate(SQLiteDatabase db) {
+            createShiftTables(db);
+        }
+
+        @Override
+        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+            if (oldVersion < 2) {
+                createBreakTable(db);
+            }
+        }
+
+        private void createShiftTables(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE shifts ("
                     + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
                     + "start_millis INTEGER NOT NULL,"
                     + "end_millis INTEGER NOT NULL,"
                     + "unpaid_millis INTEGER NOT NULL,"
                     + "paid_millis INTEGER NOT NULL)");
+            createBreakTable(db);
         }
 
-        @Override
-        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        private void createBreakTable(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE breaks ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + "shift_id INTEGER NOT NULL,"
+                    + "start_millis INTEGER NOT NULL,"
+                    + "end_millis INTEGER NOT NULL,"
+                    + "paid INTEGER NOT NULL)");
         }
 
-        void saveShift(long start, long end, long unpaid, long paid) {
+        void saveShift(long start, long end, long unpaid, long paid,
+                       List<BreakPeriod> breaks) {
             SQLiteDatabase db = getWritableDatabase();
-            db.execSQL("INSERT INTO shifts(start_millis,end_millis,unpaid_millis,paid_millis)"
-                            + " VALUES(?,?,?,?)",
-                    new Object[]{start, end, unpaid, paid});
+            db.beginTransaction();
+            try {
+                android.content.ContentValues shift = new android.content.ContentValues();
+                shift.put("start_millis", start);
+                shift.put("end_millis", end);
+                shift.put("unpaid_millis", unpaid);
+                shift.put("paid_millis", paid);
+                long id = db.insertOrThrow("shifts", null, shift);
+                for (BreakPeriod period : breaks) {
+                    android.content.ContentValues item = new android.content.ContentValues();
+                    item.put("shift_id", id);
+                    item.put("start_millis", period.start);
+                    item.put("end_millis", period.end);
+                    item.put("paid", period.paid ? 1 : 0);
+                    db.insertOrThrow("breaks", null, item);
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
         }
 
-        long paidMillisInRange(long start, long end) {
+        long paidMillisInRange(long rangeStart, long rangeEnd) {
             SQLiteDatabase db = getReadableDatabase();
             long total = 0;
             try (Cursor cursor = db.rawQuery(
-                    "SELECT start_millis,end_millis,paid_millis FROM shifts "
-                            + "WHERE start_millis < ? AND end_millis > ?",
-                    new String[]{String.valueOf(end), String.valueOf(start)})) {
+                    "SELECT id,start_millis,end_millis,unpaid_millis "
+                            + "FROM shifts WHERE start_millis < ? AND end_millis > ?",
+                    new String[]{String.valueOf(rangeEnd), String.valueOf(rangeStart)})) {
                 while (cursor.moveToNext()) {
-                    long shiftStart = cursor.getLong(0);
-                    long shiftEnd = cursor.getLong(1);
-                    long paid = cursor.getLong(2);
-                    long overlapStart = Math.max(start, shiftStart);
-                    long overlapEnd = Math.min(end, shiftEnd);
-                    if (overlapEnd > overlapStart) {
-                        long wallClock = shiftEnd - shiftStart;
-                        if (wallClock > 0) {
-                            total += paid * (overlapEnd - overlapStart) / wallClock;
-                        }
-                    }
+                    long id = cursor.getLong(0);
+                    long start = cursor.getLong(1);
+                    long end = cursor.getLong(2);
+                    long overlapStart = Math.max(rangeStart, start);
+                    long overlapEnd = Math.min(rangeEnd, end);
+                    long unpaid = unpaidOverlap(id, overlapStart, overlapEnd,
+                            cursor.getLong(3), start, end);
+                    total += Math.max(0, overlapEnd - overlapStart - unpaid);
                 }
             }
             return total;
         }
+
+        private long unpaidOverlap(long shiftId, long rangeStart, long rangeEnd,
+                                   long totalUnpaid, long shiftStart, long shiftEnd) {
+            SQLiteDatabase db = getReadableDatabase();
+            long result = 0;
+            boolean hasBreakRows;
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT COUNT(*) FROM breaks WHERE shift_id=?",
+                    new String[]{String.valueOf(shiftId)})) {
+                hasBreakRows = cursor.moveToFirst() && cursor.getLong(0) > 0;
+            }
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT start_millis,end_millis FROM breaks "
+                            + "WHERE shift_id=? AND paid=0 AND start_millis < ? AND end_millis > ?",
+                    new String[]{String.valueOf(shiftId), String.valueOf(rangeEnd),
+                            String.valueOf(rangeStart)})) {
+                while (cursor.moveToNext()) {
+                    result += Math.max(0,
+                            Math.min(rangeEnd, cursor.getLong(1))
+                                    - Math.max(rangeStart, cursor.getLong(0)));
+                }
+            }
+            if (!hasBreakRows && totalUnpaid > 0) {
+                long wallTime = shiftEnd - shiftStart;
+                if (wallTime > 0) {
+                    result = totalUnpaid * (rangeEnd - rangeStart) / wallTime;
+                }
+            }
+            return result;
+        }
+
+        List<ShiftRecord> getShifts() {
+            ArrayList<ShiftRecord> results = new ArrayList<>();
+            SQLiteDatabase db = getReadableDatabase();
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT id,start_millis,end_millis,unpaid_millis,paid_millis "
+                            + "FROM shifts ORDER BY start_millis DESC", null)) {
+                while (cursor.moveToNext()) {
+                    results.add(new ShiftRecord(cursor.getLong(0), cursor.getLong(1),
+                            cursor.getLong(2), cursor.getLong(3), cursor.getLong(4)));
+                }
+            }
+            return results;
+        }
+
+        boolean updateShift(long id, long start, long end) {
+            if (end <= start) {
+                return false;
+            }
+            SQLiteDatabase db = getWritableDatabase();
+            long unpaid = 0;
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT unpaid_millis FROM shifts WHERE id=?",
+                    new String[]{String.valueOf(id)})) {
+                if (!cursor.moveToFirst()) {
+                    return false;
+                }
+                unpaid = cursor.getLong(0);
+            }
+            long detailedUnpaid = 0;
+            boolean hasBreakRows = false;
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT start_millis,end_millis,paid FROM breaks WHERE shift_id=?",
+                    new String[]{String.valueOf(id)})) {
+                while (cursor.moveToNext()) {
+                    hasBreakRows = true;
+                    if (cursor.getInt(2) == 0) {
+                        detailedUnpaid += Math.max(0,
+                                Math.min(end, cursor.getLong(1))
+                                        - Math.max(start, cursor.getLong(0)));
+                    }
+                }
+            }
+            unpaid = hasBreakRows ? detailedUnpaid : Math.min(unpaid, end - start);
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("start_millis", start);
+            values.put("end_millis", end);
+            values.put("unpaid_millis", unpaid);
+            values.put("paid_millis", Math.max(0, end - start - unpaid));
+            return db.update("shifts", values, "id=?",
+                    new String[]{String.valueOf(id)}) == 1;
+        }
+
+        boolean deleteShift(long id) {
+            SQLiteDatabase db = getWritableDatabase();
+            db.beginTransaction();
+            try {
+                db.delete("breaks", "shift_id=?",
+                        new String[]{String.valueOf(id)});
+                int deleted = db.delete("shifts", "id=?",
+                        new String[]{String.valueOf(id)});
+                db.setTransactionSuccessful();
+                return deleted == 1;
+            } finally {
+                db.endTransaction();
+            }
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
