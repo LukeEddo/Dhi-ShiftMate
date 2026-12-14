@@ -1375,7 +1375,12 @@ public class MainActivity extends Activity {
             drawFit(canvas, onBreak ? "ON BREAK" : (running ? "SHIFT STATUS" : "NOT CLOCKED IN"),
                     366, 502, 34, 495, WHITE, true, false);
             drawFit(canvas, "SHIFT TIMER", 470, 540, 25, 475, WHITE, true, true);
-            drawFit(canvas, formatDuration(running ? paidElapsed(now) : 0),
+            long elapsed = running
+                    ? Math.max(0, now - shiftStart - unpaidBreakMillis
+                    - (breakStart != 0 && !activeBreakPaid
+                    ? now - breakStart : 0))
+                    : 0;
+            drawFit(canvas, formatDuration(elapsed),
                     470, 604, 84, 650, WHITE, true, true);
             drawFit(canvas, "PAID SHIFT TIME", 470, 655, 34, 540, WHITE, true, true);
 
