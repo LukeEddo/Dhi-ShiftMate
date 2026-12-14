@@ -836,7 +836,7 @@ public class MainActivity extends Activity {
     private void editRateSetting(String title, String key) {
         EditText rate = input("Dollars per hour");
         rate.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        int current = getPreferences().getInt(key, 0);
+        int current = rateCentsSetting(key);
         if (current > 0) {
             rate.setText(String.format(Locale.US, "%.2f", current / 100d));
         }
@@ -883,7 +883,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseSetting(String title, String key, String[] choices) {
-        String current = getPreferences().getString(key, "Not set");
+        String current = setting(key);
         int selected = 0;
         for (int i = 0; i < choices.length; i++) {
             if (choices[i].equalsIgnoreCase(current)) {
@@ -902,7 +902,7 @@ public class MainActivity extends Activity {
     }
 
     private void togglePreference(String key, String label) {
-        boolean enabled = getPreferences().getBoolean(key, false);
+        boolean enabled = booleanSetting(key);
         getPreferences().edit().putBoolean(key, !enabled).apply();
         toast(label + (!enabled ? " enabled." : " disabled."));
         home.invalidate();
@@ -1071,11 +1071,25 @@ public class MainActivity extends Activity {
     }
 
     private String setting(String key) {
-        return getPreferences().getString(key, "");
+        Object value = getPreferences().getAll().get(key);
+        return value instanceof String ? (String) value : "";
+    }
+
+    private boolean booleanSetting(String key) {
+        Object value = getPreferences().getAll().get(key);
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        return value instanceof String && Boolean.parseBoolean(((String) value).trim());
+    }
+
+    private int rateCentsSetting(String key) {
+        Object value = getPreferences().getAll().get(key);
+        return value instanceof Integer ? (Integer) value : 0;
     }
 
     private String rateSetting(String key) {
-        int cents = getPreferences().getInt(key, 0);
+        int cents = rateCentsSetting(key);
         return cents <= 0 ? "" : String.format(Locale.US, "%.2f", cents / 100d);
     }
 
@@ -1483,7 +1497,7 @@ public class MainActivity extends Activity {
 
         private void drawSetup(Canvas canvas) {
             drawFit(canvas, setting(KEY_EMPLOYER), 210, 418, 22, 236, WHITE, false, false);
-            drawFit(canvas, getPreferences().getString(KEY_ROSTER_SITE, ""),
+            drawFit(canvas, setting(KEY_ROSTER_SITE),
                     210, 462, 22, 236, WHITE, false, false);
             drawFit(canvas, setting(KEY_ROLE), 210, 505, 22, 236, WHITE, false, false);
             drawFit(canvas, setting(KEY_PAY_FREQUENCY), 688, 419, 21, 205, WHITE, false, false);
@@ -1505,9 +1519,21 @@ public class MainActivity extends Activity {
             drawFit(canvas, setting(KEY_OT_AFTER), 308, 1137, 20, 133, WHITE, false, false);
             drawFit(canvas, setting(KEY_OT_DAILY), 308, 1178, 20, 133, WHITE, false, false);
             drawFit(canvas, setting(KEY_OT_WEEKLY), 308, 1220, 20, 133, WHITE, false, false);
-            drawFit(canvas, setting("24_hour"), 530, 1147, 18, 360, WHITE, false, false);
-            drawFit(canvas, setting(KEY_SHOW_GROSS), 530, 1185, 18, 360, WHITE, false, false);
-            drawFit(canvas, setting(KEY_SHOW_WAGE_PER_SHIFT), 530, 1224, 18, 360, WHITE, false, false);
+            drawPreferenceCheck(canvas, "24_hour", 536, 1131);
+            drawPreferenceCheck(canvas, KEY_SHOW_GROSS, 536, 1170);
+            drawPreferenceCheck(canvas, KEY_SHOW_WAGE_PER_SHIFT, 536, 1209);
+        }
+
+        private void drawPreferenceCheck(Canvas canvas, String key, float x, float y) {
+            if (!booleanSetting(key)) {
+                return;
+            }
+            shapePaint.setColor(WHITE);
+            shapePaint.setStrokeWidth(4f);
+            shapePaint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(x - 8, y, x - 2, y + 6, shapePaint);
+            canvas.drawLine(x - 2, y + 6, x + 9, y - 8, shapePaint);
+            shapePaint.setStrokeCap(Paint.Cap.BUTT);
         }
 
         private void drawMetric(Canvas canvas, String label, float x, float baseline, String value) {
