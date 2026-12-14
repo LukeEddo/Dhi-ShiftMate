@@ -3,6 +3,8 @@
     <application
         android:allowBackup="true"
         android:label="DHI ShiftMate"
+        android:icon="@mipmap/ic_shiftmate"
+        android:roundIcon="@mipmap/ic_shiftmate"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity

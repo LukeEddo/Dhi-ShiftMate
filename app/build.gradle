@@ -10,8 +10,22 @@ android {
         applicationId 'com.deathhound.shiftmate'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1'
+        versionCode 1000 + (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
+        versionName "0.2.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+
+    signingConfigs {
+        debug {
+            // CI supplies the same dedicated key for every distributed APK.
+            def signingFile = System.getenv('SHIFT_MATE_KEYSTORE_PATH')
+            if (signingFile) {
+                storeFile file(signingFile)
+                storeType 'PKCS12'
+                storePassword System.getenv('SHIFT_MATE_KEYSTORE_PASSWORD')
+                keyAlias 'shiftmate'
+                keyPassword System.getenv('SHIFT_MATE_KEYSTORE_PASSWORD')
+            }
+        }
     }
 
     buildTypes {

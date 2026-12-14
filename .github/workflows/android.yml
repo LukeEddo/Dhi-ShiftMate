@@ -26,8 +26,40 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Restore permanent ShiftMate signing key
+        shell: bash
+        env:
+          SHIFT_MATE_SIGNING: ${{ secrets.SHIFT_MATE_SIGNING }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SHIFT_MATE_SIGNING" || "$SHIFT_MATE_SIGNING" != *:* ]]; then
+            echo "::error::Set the SHIFT_MATE_SIGNING repository secret before building."
+            exit 1
+          fi
+          password="${SHIFT_MATE_SIGNING%%:*}"
+          payload="${SHIFT_MATE_SIGNING#*:}"
+          if [[ ! "$password" =~ ^[0-9a-f]{48}$ || -z "$payload" ]]; then
+            echo "::error::Invalid ShiftMate signing secret format."
+            exit 1
+          fi
+          echo "::add-mask::$password"
+          echo "::add-mask::$payload"
+          umask 077
+          keyfile="$RUNNER_TEMP/shiftmate-signing.p12"
+          printf '%s' "$payload" | base64 --decode > "$keyfile"
+          printf 'SHIFT_MATE_KEYSTORE_PATH=%s\nSHIFT_MATE_KEYSTORE_PASSWORD=%s\n' "$keyfile" "$password" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
+
+      - name: Verify APK signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$signer"
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/shiftmate-cert.txt"
+          grep -Fqi 'Signer #1 certificate SHA-256 digest: ee1aeaaf8c50c34c88e47a89241473e1bab663a1a480e9469805a66b9f338347' "$RUNNER_TEMP/shiftmate-cert.txt"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -36,3 +68,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 3
           if-no-files-found: error
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/shiftmate-signing.p12"
