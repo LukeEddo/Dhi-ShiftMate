@@ -19,6 +19,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.text.format.DateFormat;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -33,7 +34,6 @@ import android.widget.Toast;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private static final int GREEN = Color.rgb(0, 205, 60);
     private static final int GOLD = Color.rgb(255, 190, 0);
     private static final int GREY = Color.rgb(145, 145, 145);
+    private static final int MUTED = Color.rgb(205, 210, 220);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<BreakPeriod> breakPeriods = new ArrayList<>();
@@ -1168,7 +1169,4 @@ public class MainActivity extends Activity {
         }
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
-    }
 }
