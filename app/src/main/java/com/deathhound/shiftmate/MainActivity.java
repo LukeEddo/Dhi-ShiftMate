@@ -63,9 +63,33 @@ public class MainActivity extends Activity {
     private static final String KEY_ROSTER_FINISH = "roster_finish";
     private static final String KEY_ROSTER_REST = "roster_rest";
     private static final String KEY_ROSTER_UPDATE = "roster_update";
+    private static final String KEY_EMPLOYER = "employer";
+    private static final String KEY_ROLE = "role";
+    private static final String KEY_PAY_FREQUENCY = "pay_frequency";
+    private static final String KEY_PAYDAY_DAY = "payday_day";
+    private static final String KEY_OVERTIME_CENTS = "overtime_cents";
+    private static final String KEY_DOUBLE_CENTS = "double_cents";
+    private static final String KEY_SATURDAY_CENTS = "saturday_cents";
+    private static final String KEY_SUNDAY_CENTS = "sunday_cents";
+    private static final String KEY_HOLIDAY_CENTS = "holiday_cents";
+    private static final String KEY_STANDARD_HOURS = "standard_hours";
+    private static final String KEY_DEFAULT_BREAK_MINUTES = "default_break_minutes";
+    private static final String KEY_OT_AFTER = "ot_after";
+    private static final String KEY_OT_DAILY = "ot_daily";
+    private static final String KEY_OT_WEEKLY = "ot_weekly";
+    private static final String KEY_SHOW_GROSS = "show_gross";
+    private static final String KEY_SHOW_WAGE_PER_SHIFT = "show_wage_per_shift";
+    private static final String KEY_ACTUAL_GROSS = "actual_gross";
+    private static final String KEY_ACTUAL_NET = "actual_net";
+    private static final String KEY_ROSTER_WEEK_OFFSET = "roster_week_offset";
 
-    private static final int WIDTH = 953;
-    private static final int HEIGHT = 1650;
+    private static final int WIDTH = 941;
+    private static final int HEIGHT = 1672;
+    private static final int SCREEN_HOME = 0;
+    private static final int SCREEN_ROSTER = 1;
+    private static final int SCREEN_HOURS = 2;
+    private static final int SCREEN_PAY = 3;
+    private static final int SCREEN_SETUP = 4;
     private static final int WHITE = Color.WHITE;
     private static final int ORANGE = Color.rgb(255, 139, 0);
     private static final int GREEN = Color.rgb(0, 205, 60);
@@ -85,6 +109,9 @@ public class MainActivity extends Activity {
     private boolean breakPolicySet;
     private boolean rosterRestDay;
     private long lastActionAt;
+    private int screen = SCREEN_HOME;
+    private int periodOffset;
+    private int rosterWeekOffset;
     private String rosterDate = "";
     private String rosterSite = "";
     private String rosterStart = "";
@@ -131,29 +158,110 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    private void onHomeTap(float x, float y) {
-        if (y >= 713 && y <= 837) {
-            if (x >= 14 && x <= 324) {
-                startShift();
-            } else if (x >= 334 && x <= 624) {
-                toggleBreak();
-            } else if (x >= 633 && x <= 939) {
-                confirmClockOut();
+    private void onScreenTap(float x, float y) {
+        if (y >= 1370 && y <= 1555) {
+            if (x < 190) {
+                switchScreen(SCREEN_HOME);
+            } else if (x < 382) {
+                switchScreen(SCREEN_ROSTER);
+            } else if (x < 580) {
+                switchScreen(SCREEN_HOURS);
+            } else if (x < 770) {
+                switchScreen(SCREEN_PAY);
+            } else {
+                switchScreen(SCREEN_SETUP);
             }
             return;
         }
-        if (y >= 1290 && y <= 1460) {
-            if (x < 190) {
-                home.invalidate();
-            } else if (x < 382) {
-                showRosterEditor();
-            } else if (x < 580) {
-                showShiftHistory();
-            } else if (x < 770) {
-                showPaySetup();
-            } else {
-                showSetup();
-            }
+
+        switch (screen) {
+            case SCREEN_HOME:
+                if (y >= 710 && y <= 850) {
+                    if (x < 325) {
+                        startShift();
+                    } else if (x < 625 && shiftStart != 0) {
+                        toggleBreak();
+                    } else if (x >= 630 && shiftStart != 0) {
+                        confirmClockOut();
+                    }
+                } else if (y >= 285 && y <= 425) {
+                    showRosterEditor(LocalDate.now());
+                }
+                break;
+            case SCREEN_ROSTER:
+                if (y >= 400 && y <= 490) {
+                    if (x < 165) {
+                        rosterWeekOffset--;
+                        home.invalidate();
+                    } else if (x > 805) {
+                        rosterWeekOffset++;
+                        home.invalidate();
+                    }
+                } else if (y >= 535 && y <= 955) {
+                    int day = Math.max(0, Math.min(6, (int) ((y - 538) / 60)));
+                    showRosterEditor(rosterWeekStart().plusDays(day));
+                } else if (y >= 1005 && y <= 1118) {
+                    if (x < WIDTH / 2f) {
+                        showRosterImportInfo();
+                    } else {
+                        showRosterEditor(rosterWeekStart().plusDays(6));
+                    }
+                }
+                break;
+            case SCREEN_HOURS:
+                if (y >= 318 && y <= 410) {
+                    if (x < 165) {
+                        periodOffset--;
+                        home.invalidate();
+                    } else if (x > 805) {
+                        periodOffset++;
+                        home.invalidate();
+                    }
+                } else if (y >= 875 && y <= 1165) {
+                    int row = Math.max(0, Math.min(5, (int) ((y - 878) / 48)));
+                    openShiftAtRow(row);
+                } else if (y >= 1180 && y <= 1295) {
+                    if (x < WIDTH / 2f) {
+                        showShiftHistory();
+                    } else {
+                        showManualShiftEntry();
+                    }
+                } else if (y >= 1295 && y <= 1395) {
+                    showShiftHistory();
+                }
+                break;
+            case SCREEN_PAY:
+                if (y >= 315 && y <= 410) {
+                    if (x < 165) {
+                        periodOffset--;
+                        home.invalidate();
+                    } else if (x > 805) {
+                        periodOffset++;
+                        home.invalidate();
+                    }
+                } else if (y >= 1240 && y <= 1365) {
+                    if (x < WIDTH / 2f) {
+                        showPayslipEntry();
+                    } else {
+                        switchScreen(SCREEN_SETUP);
+                    }
+                } else if (y >= 420 && y <= 790) {
+                    switchScreen(SCREEN_SETUP);
+                }
+                break;
+            case SCREEN_SETUP:
+                handleSetupTap(x, y);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void switchScreen(int target) {
+        screen = target;
+        home.invalidate();
+        if (target == SCREEN_ROSTER) {
+            rosterWeekOffset = getPreferences().getInt(KEY_ROSTER_WEEK_OFFSET, 0);
         }
     }
 
@@ -305,42 +413,84 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showRosterEditor() {
+    private void showRosterEditor(LocalDate selectedDate) {
+        RosterEntry existing = store.rosterFor(selectedDate);
         LinearLayout form = dialogForm();
         EditText site = input("Work site");
         EditText start = input("Roster start (e.g. 09:00)");
         EditText finish = input("Roster finish (e.g. 17:00)");
         EditText update = input("Roster update status / date");
-        site.setText(rosterSite);
-        start.setText(rosterStart);
-        finish.setText(rosterFinish);
+        if (existing != null) {
+            site.setText(existing.site);
+            start.setText(existing.startTime);
+            finish.setText(existing.finishTime);
+        }
         update.setText(rosterUpdate);
         CheckBox rest = new CheckBox(this);
         rest.setText("REST DAY - NO SHIFT");
         rest.setTextColor(WHITE);
         rest.setTextSize(18);
-        rest.setChecked(rosterRestDay);
+        rest.setChecked(existing != null && existing.rest);
         form.addView(site);
         form.addView(start);
         form.addView(finish);
         form.addView(rest);
         form.addView(update);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("TODAY'S ROSTER")
+                .setTitle(selectedDate.equals(LocalDate.now())
+                        ? "TODAY'S ROSTER" : "ROSTER - " + selectedDate)
                 .setView(form)
                 .setPositiveButton("SAVE", (ignored, which) -> {
-                    rosterSite = site.getText().toString().trim();
-                    rosterStart = start.getText().toString().trim();
-                    rosterFinish = finish.getText().toString().trim();
-                    rosterRestDay = rest.isChecked();
                     rosterUpdate = update.getText().toString().trim();
-                    rosterDate = LocalDate.now().toString();
-                    saveRoster();
+                    store.saveRoster(selectedDate,
+                            site.getText().toString().trim(),
+                            start.getText().toString().trim(),
+                            finish.getText().toString().trim(),
+                            rest.isChecked());
+                    if (selectedDate.equals(LocalDate.now())) {
+                        rosterSite = site.getText().toString().trim();
+                        rosterStart = start.getText().toString().trim();
+                        rosterFinish = finish.getText().toString().trim();
+                        rosterRestDay = rest.isChecked();
+                        rosterDate = selectedDate.toString();
+                    }
+                    getPreferences().edit().putString(KEY_ROSTER_UPDATE, rosterUpdate).apply();
                     home.invalidate();
                 })
                 .setNegativeButton("CANCEL", null)
                 .show();
         enlargeDialogButtons(dialog);
+    }
+
+    private void showRosterImportInfo() {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Import roster")
+                .setMessage("Automatic Facebook roster import is not connected. Enter Bob's roster with ADD SHIFT or tap a day.")
+                .setPositiveButton("OK", null)
+                .show();
+        enlargeDialogButtons(dialog);
+    }
+
+    private LocalDate rosterWeekStart() {
+        return LocalDate.now().with(java.time.DayOfWeek.MONDAY)
+                .plusWeeks(rosterWeekOffset);
+    }
+
+    private RosterEntry findRoster(List<RosterEntry> entries, LocalDate date) {
+        for (RosterEntry entry : entries) {
+            if (entry.date.equals(date)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    private String joinRoster(String site, String start, String finish) {
+        String times = start.isEmpty() && finish.isEmpty() ? "" : start + " - " + finish;
+        if (site.isEmpty()) {
+            return times;
+        }
+        return times.isEmpty() ? site : site + "  " + times;
     }
 
     private void showShiftHistory() {
@@ -363,6 +513,100 @@ public class MainActivity extends Activity {
                 .setNegativeButton("CLOSE", null)
                 .show();
         enlargeDialogButtons(dialog);
+    }
+
+    private void openShiftAtRow(int row) {
+        PeriodSummary summary = periodSummary(System.currentTimeMillis());
+        if (!summary.configured) {
+            toast("Set the pay period first.");
+            return;
+        }
+        List<ShiftRecord> shifts = store.getShiftsBetween(summary.start, summary.end);
+        if (row >= 0 && row < shifts.size()) {
+            showShiftOptions(shifts.get(row));
+        }
+    }
+
+    private void showManualShiftEntry() {
+        LinearLayout form = dialogForm();
+        EditText date = input("Shift date (YYYY-MM-DD)");
+        date.setText(LocalDate.now().toString());
+        EditText start = input("Start time (HH:mm)");
+        EditText finish = input("Finish time (HH:mm)");
+        EditText unpaid = input("Unpaid break minutes");
+        unpaid.setInputType(InputType.TYPE_CLASS_NUMBER);
+        form.addView(date);
+        form.addView(start);
+        form.addView(finish);
+        form.addView(unpaid);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("ADD SHIFT")
+                .setView(form)
+                .setPositiveButton("SAVE", null)
+                .setNegativeButton("CANCEL", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        LocalDate day = LocalDate.parse(date.getText().toString().trim());
+                        String[] startParts = start.getText().toString().trim().split(":");
+                        String[] finishParts = finish.getText().toString().trim().split(":");
+                        Calendar startTime = Calendar.getInstance();
+                        startTime.set(day.getYear(), day.getMonthValue() - 1,
+                                day.getDayOfMonth(),
+                                Integer.parseInt(startParts[0]), Integer.parseInt(startParts[1]),
+                                0);
+                        startTime.set(Calendar.MILLISECOND, 0);
+                        Calendar endTime = (Calendar) startTime.clone();
+                        endTime.set(Calendar.HOUR_OF_DAY, Integer.parseInt(finishParts[0]));
+                        endTime.set(Calendar.MINUTE, Integer.parseInt(finishParts[1]));
+                        if (endTime.getTimeInMillis() <= startTime.getTimeInMillis()) {
+                            endTime.add(Calendar.DATE, 1);
+                        }
+                        long unpaidMillis = Integer.parseInt(
+                                unpaid.getText().toString().trim().isEmpty()
+                                        ? "0" : unpaid.getText().toString().trim()) * 60000L;
+                        long paidMillis = Math.max(0,
+                                endTime.getTimeInMillis() - startTime.getTimeInMillis()
+                                        - unpaidMillis);
+                        store.saveShift(startTime.getTimeInMillis(),
+                                endTime.getTimeInMillis(), unpaidMillis, paidMillis,
+                                new ArrayList<>());
+                        home.invalidate();
+                        dialog.dismiss();
+                    } catch (Exception exception) {
+                        toast("Enter a valid date and HH:mm times.");
+                    }
+                }));
+        dialog.show();
+        enlargeDialogButtons(dialog);
+    }
+
+    private void showPayslipEntry() {
+        LinearLayout form = dialogForm();
+        EditText gross = input("Actual gross pay");
+        gross.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText net = input("Actual take-home pay");
+        net.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        gross.setText(getPreferences().getString(KEY_ACTUAL_GROSS, ""));
+        net.setText(getPreferences().getString(KEY_ACTUAL_NET, ""));
+        form.addView(gross);
+        form.addView(net);
+        new AlertDialog.Builder(this)
+                .setTitle("PAYSLIP COMPARISON")
+                .setView(form)
+                .setPositiveButton("SAVE", (dialog, which) -> {
+                    getPreferences().edit()
+                            .putString(KEY_ACTUAL_GROSS,
+                                    gross.getText().toString().trim())
+                            .putString(KEY_ACTUAL_NET,
+                                    net.getText().toString().trim())
+                            .apply();
+                    home.invalidate();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
     }
 
     private void showShiftOptions(ShiftRecord shift) {
@@ -439,127 +683,242 @@ public class MainActivity extends Activity {
     }
 
     private void showPaySetup() {
-        showSetup();
+        switchScreen(SCREEN_SETUP);
     }
 
     private void showSetup() {
+        switchScreen(SCREEN_SETUP);
+    }
+
+    private void handleSetupTap(float x, float y) {
+        if (y >= 1285 && y <= 1380) {
+            if (x < 310) {
+                resetSetup();
+            } else if (x < 615) {
+                toast("Settings import is not available yet.");
+            }
+            return;
+        }
+        if (x < 470) {
+            if (y >= 380 && y < 430) {
+                editTextSetting("Employer name", KEY_EMPLOYER, "");
+            } else if (y < 475 && y >= 430) {
+                editTextSetting("Site / location", KEY_ROSTER_SITE, "");
+            } else if (y < 530 && y >= 475) {
+                editTextSetting("Role / position", KEY_ROLE, "");
+            } else if (y >= 625 && y < 680) {
+                editRateSetting("Ordinary hourly rate", KEY_BASE_CENTS);
+            } else if (y < 725 && y >= 680) {
+                editRateSetting("Overtime hourly rate (not applied)", KEY_OVERTIME_CENTS);
+            } else if (y < 775 && y >= 725) {
+                editRateSetting("Double-time hourly rate (not applied)", KEY_DOUBLE_CENTS);
+            } else if (y >= 870 && y < 920) {
+                editTextSetting("Standard shift hours", KEY_STANDARD_HOURS, "0");
+            } else if (y < 965 && y >= 920) {
+                editTextSetting("Default break minutes", KEY_DEFAULT_BREAK_MINUTES, "0");
+            } else if (y >= 1110 && y < 1160) {
+                editTextSetting("Overtime starts after hours", KEY_OT_AFTER, "0");
+            } else if (y < 1200 && y >= 1160) {
+                editTextSetting("Daily overtime threshold", KEY_OT_DAILY, "0");
+            } else if (y < 1245 && y >= 1200) {
+                editTextSetting("Weekly overtime threshold", KEY_OT_WEEKLY, "0");
+            }
+            return;
+        }
+        if (x >= 470 && y < 530 && y >= 375) {
+            if (y < 435) {
+                chooseSetting("Pay frequency", KEY_PAY_FREQUENCY,
+                        new String[]{"Not set", "Weekly", "Fortnightly", "Monthly"});
+            } else if (y < 480) {
+                chooseSetting("Payday", KEY_PAYDAY_DAY,
+                        new String[]{"Not set", "Monday", "Tuesday", "Wednesday",
+                                "Thursday", "Friday", "Saturday", "Sunday"});
+            } else {
+                editPeriodSetup();
+            }
+            return;
+        }
+        if (x >= 470 && y >= 625 && y < 780) {
+            if (y < 680) {
+                editRateSetting("Saturday hourly rate (not applied)", KEY_SATURDAY_CENTS);
+            } else if (y < 730) {
+                editRateSetting("Sunday hourly rate (not applied)", KEY_SUNDAY_CENTS);
+            } else {
+                editRateSetting("Public holiday hourly rate (not applied)", KEY_HOLIDAY_CENTS);
+            }
+            return;
+        }
+        if (x >= 470 && y >= 850 && y < 1010) {
+            if (y < 900) {
+                chooseBreakPolicy(false);
+            } else if (y < 945) {
+                chooseBreakPolicy(false);
+            } else if (y < 990) {
+                toast("Manual break times are recorded with BREAK.");
+            } else {
+                toast("Break reminders are not enabled.");
+            }
+            return;
+        }
+        if (x >= 470 && y >= 1100 && y < 1250) {
+            if (y < 1165) {
+                togglePreference("24_hour", "24-hour time");
+            } else if (y < 1205) {
+                togglePreference(KEY_SHOW_GROSS, "Show estimated gross pay");
+            } else {
+                togglePreference(KEY_SHOW_WAGE_PER_SHIFT, "Show wage per shift");
+            }
+        }
+    }
+
+    private void editPeriodSetup() {
         LinearLayout form = dialogForm();
-
-        EditText rate = input("Base hourly rate (e.g. 30.00)");
-        rate.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        int cents = getPreferences().getInt(KEY_BASE_CENTS, 0);
-        if (cents > 0) {
-            rate.setText(String.format(Locale.US, "%.2f", cents / 100d));
-        }
-
-        EditText anchor = input("Pay period start date (YYYY-MM-DD)");
-        anchor.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE);
+        EditText anchor = input("Period start date YYYY-MM-DD");
         anchor.setText(getPreferences().getString(KEY_PERIOD_ANCHOR, ""));
-
-        EditText days = input("Pay period length in days");
-        days.setInputType(InputType.TYPE_CLASS_NUMBER);
-        int savedDays = getPreferences().getInt(KEY_PERIOD_DAYS, 0);
-        if (savedDays > 0) {
-            days.setText(String.valueOf(savedDays));
+        EditText length = input("Period length in days");
+        length.setInputType(InputType.TYPE_CLASS_NUMBER);
+        int days = getPreferences().getInt(KEY_PERIOD_DAYS, 0);
+        if (days > 0) {
+            length.setText(String.valueOf(days));
         }
-
-        Spinner breakPolicy = spinner(new String[]{
-                "Break pay rule: not set", "Breaks are paid", "Breaks are unpaid"
-        });
-        if (breakPolicySet) {
-            breakPolicy.setSelection(breaksPaid ? 1 : 2);
-        }
-
-        Spinner payMode = spinner(new String[]{
-                "Estimate method: not set",
-                "Base-rate-only estimate",
-                "Penalty / overtime rates (not configured)"
-        });
-        String mode = getPreferences().getString(KEY_PAY_MODE, "");
-        if ("BASE_ONLY".equals(mode)) {
+        Spinner payMode = spinner(new String[]{"Estimate method: not set",
+                "Base-rate-only estimate"});
+        if ("BASE_ONLY".equals(getPreferences().getString(KEY_PAY_MODE, ""))) {
             payMode.setSelection(1);
-        } else if ("PENALTIES".equals(mode)) {
-            payMode.setSelection(2);
         }
-
-        TextView note = new TextView(this);
-        note.setText("Penalty, overtime and weekend rates are not implemented. Select base-rate-only estimate only if approved.");
-        note.setTextColor(MUTED);
-        note.setTextSize(15);
-
-        form.addView(rate);
+        TextView notice = new TextView(this);
+        notice.setText("Set an approved period start and length. Gross estimates stay off until base-rate-only is explicitly selected.");
+        notice.setTextColor(MUTED);
         form.addView(anchor);
-        form.addView(days);
-        form.addView(breakPolicy);
+        form.addView(length);
         form.addView(payMode);
-        form.addView(note);
-
+        form.addView(notice);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("SETUP")
+                .setTitle("PAY PERIOD")
                 .setView(form)
                 .setPositiveButton("SAVE", null)
                 .setNegativeButton("CANCEL", null)
                 .create();
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                try {
-                    int rateCents = 0;
-                    String rateValue = rate.getText().toString().trim();
-                    if (!rateValue.isEmpty()) {
-                        rateCents = new BigDecimal(rateValue).movePointRight(2)
-                                .setScale(0, RoundingMode.HALF_UP).intValueExact();
-                        if (rateCents < 0) {
-                            throw new IllegalArgumentException();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        String date = anchor.getText().toString().trim();
+                        String daysText = length.getText().toString().trim();
+                        int periodDays = 0;
+                        if (!date.isEmpty() || !daysText.isEmpty()) {
+                            LocalDate.parse(date);
+                            periodDays = Integer.parseInt(daysText);
+                            if (periodDays < 1) {
+                                throw new IllegalArgumentException();
+                            }
                         }
-                    }
-                    String anchorValue = anchor.getText().toString().trim();
-                    int periodDays = 0;
-                    if (!anchorValue.isEmpty() || !days.getText().toString().trim().isEmpty()) {
-                        LocalDate.parse(anchorValue);
-                        periodDays = Integer.parseInt(days.getText().toString().trim());
-                        if (periodDays < 1) {
-                            throw new IllegalArgumentException();
+                        android.content.SharedPreferences.Editor editor = getPreferences().edit();
+                        if (date.isEmpty() && periodDays == 0) {
+                            editor.remove(KEY_PERIOD_ANCHOR).remove(KEY_PERIOD_DAYS);
+                        } else {
+                            editor.putString(KEY_PERIOD_ANCHOR, date)
+                                    .putInt(KEY_PERIOD_DAYS, periodDays);
                         }
+                        editor.putString(KEY_PAY_MODE,
+                                payMode.getSelectedItemPosition() == 1 ? "BASE_ONLY" : "");
+                        editor.apply();
+                        periodOffset = 0;
+                        home.invalidate();
+                        dialog.dismiss();
+                    } catch (Exception exception) {
+                        toast("Enter a valid period start and length.");
                     }
-
-                    String payModeValue = "";
-                    if (payMode.getSelectedItemPosition() == 1) {
-                        payModeValue = "BASE_ONLY";
-                    } else if (payMode.getSelectedItemPosition() == 2) {
-                        payModeValue = "PENALTIES";
-                    }
-
-                    android.content.SharedPreferences.Editor editor =
-                            getPreferences().edit().putInt(KEY_BASE_CENTS, rateCents)
-                                    .putString(KEY_PAY_MODE, payModeValue);
-                    if (anchorValue.isEmpty() && periodDays == 0) {
-                        editor.remove(KEY_PERIOD_ANCHOR).remove(KEY_PERIOD_DAYS);
-                    } else {
-                        editor.putString(KEY_PERIOD_ANCHOR, anchorValue)
-                                .putInt(KEY_PERIOD_DAYS, periodDays);
-                    }
-                    editor.apply();
-
-                    int breakSelection = breakPolicy.getSelectedItemPosition();
-                    if (breakSelection > 0) {
-                        setBreakPolicy(breakSelection == 1);
-                    } else {
-                        breakPolicySet = false;
-                        breaksPaid = false;
-                        getPreferences().edit()
-                                .putBoolean(KEY_BREAK_POLICY_SET, false)
-                                .remove(KEY_BREAK_PAID)
-                                .apply();
-                    }
-                    home.invalidate();
-                    dialog.dismiss();
-                } catch (Exception exception) {
-                    toast("Check the rate, period start date, and period length.");
-                }
-            });
-        });
+                }));
         dialog.show();
         enlargeDialogButtons(dialog);
+    }
+
+    private void editRateSetting(String title, String key) {
+        EditText rate = input("Dollars per hour");
+        rate.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        int current = getPreferences().getInt(key, 0);
+        if (current > 0) {
+            rate.setText(String.format(Locale.US, "%.2f", current / 100d));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(rate)
+                .setPositiveButton("SAVE", (dialog, which) -> {
+                    try {
+                        String value = rate.getText().toString().trim();
+                        int cents = value.isEmpty() ? 0
+                                : new BigDecimal(value).movePointRight(2)
+                                .setScale(0, RoundingMode.HALF_UP).intValueExact();
+                        if (cents < 0) {
+                            throw new IllegalArgumentException();
+                        }
+                        getPreferences().edit().putInt(key, cents).apply();
+                        home.invalidate();
+                    } catch (Exception exception) {
+                        toast("Enter a valid hourly rate.");
+                    }
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+    }
+
+    private void editTextSetting(String title, String key, String defaultValue) {
+        EditText value = input(title);
+        value.setText(setting(key));
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(value)
+                .setPositiveButton("SAVE", (dialog, which) -> {
+                    getPreferences().edit()
+                            .putString(key, value.getText().toString().trim())
+                            .apply();
+                    home.invalidate();
+                })
+                .setNeutralButton("CLEAR", (dialog, which) -> {
+                    getPreferences().edit().remove(key).apply();
+                    home.invalidate();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+    }
+
+    private void chooseSetting(String title, String key, String[] choices) {
+        String current = getPreferences().getString(key, "Not set");
+        int selected = 0;
+        for (int i = 0; i < choices.length; i++) {
+            if (choices[i].equalsIgnoreCase(current)) {
+                selected = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setSingleChoiceItems(choices, selected, (dialog, which) -> {
+                    getPreferences().edit().putString(key, choices[which]).apply();
+                    home.invalidate();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+    }
+
+    private void togglePreference(String key, String label) {
+        boolean enabled = getPreferences().getBoolean(key, false);
+        getPreferences().edit().putBoolean(key, !enabled).apply();
+        toast(label + (!enabled ? " enabled." : " disabled."));
+        home.invalidate();
+    }
+
+    private void resetSetup() {
+        new AlertDialog.Builder(this)
+                .setTitle("Reset settings?")
+                .setMessage("This clears pay and setup preferences but keeps saved shifts and rosters.")
+                .setPositiveButton("RESET", (dialog, which) -> {
+                    getPreferences().edit().clear().apply();
+                    loadState();
+                    home.invalidate();
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
     }
 
     private long[] currentPeriod() {
@@ -577,6 +936,7 @@ public class MainActivity extends Activity {
             }
             long periodIndex = sinceAnchor / days;
             LocalDate start = anchor.plusDays(periodIndex * days);
+            start = start.plusDays((long) periodOffset * days);
             LocalDate end = start.plusDays(days);
             ZoneId zone = ZoneId.systemDefault();
             return new long[]{
@@ -616,6 +976,16 @@ public class MainActivity extends Activity {
     }
 
     private String rosterLine() {
+        RosterEntry today = store.rosterFor(LocalDate.now());
+        if (today != null) {
+            if (today.rest) {
+                return "REST DAY - NO SHIFT";
+            }
+            String saved = joinRoster(today.site, today.startTime, today.finishTime);
+            if (!saved.isEmpty()) {
+                return saved;
+            }
+        }
         if (!LocalDate.now().toString().equals(rosterDate)) {
             return "NO ROSTER ENTERED - SET TODAY'S ROSTER";
         }
@@ -642,11 +1012,78 @@ public class MainActivity extends Activity {
         date.set(Calendar.MINUTE, 0);
         date.set(Calendar.SECOND, 0);
         date.set(Calendar.MILLISECOND, 0);
+        String payday = getPreferences().getString(KEY_PAYDAY_DAY, "Wednesday");
+        int dayOfWeek = weekdayNumber(payday);
         do {
             date.add(Calendar.DATE, 1);
-        } while (date.get(Calendar.DAY_OF_WEEK) != Calendar.WEDNESDAY);
+        } while (date.get(Calendar.DAY_OF_WEEK) != dayOfWeek);
         return new SimpleDateFormat("EEE d MMM yyyy", Locale.getDefault())
                 .format(date.getTime());
+    }
+
+    private int weekdayNumber(String day) {
+        String[] names = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
+                "Friday", "Saturday"};
+        for (int i = 0; i < names.length; i++) {
+            if (names[i].equalsIgnoreCase(day)) {
+                return i + 1;
+            }
+        }
+        return Calendar.WEDNESDAY;
+    }
+
+    private PeriodSummary periodSummary(long now) {
+        long[] range = currentPeriod();
+        if (range == null) {
+            return PeriodSummary.unconfigured();
+        }
+        long paid = store.paidMillisInRange(range[0], range[1]);
+        long breaks = store.breakMillisInRange(range[0], range[1]);
+        if (shiftStart != 0) {
+            paid += activePaidMillis(range[0], range[1], now);
+            breaks += activeBreakMillis(range[0], range[1], now);
+        }
+        int rate = getPreferences().getInt(KEY_BASE_CENTS, 0);
+        long grossCents = BigDecimal.valueOf(paid)
+                .multiply(BigDecimal.valueOf(rate))
+                .divide(BigDecimal.valueOf(3600000), 0, RoundingMode.HALF_UP)
+                .longValue();
+        return new PeriodSummary(range[0], range[1], paid, breaks, grossCents, true);
+    }
+
+    private long activeBreakMillis(long rangeStart, long rangeEnd, long now) {
+        long total = 0;
+        for (BreakPeriod period : breakPeriods) {
+            total += overlap(rangeStart, rangeEnd, period.start, period.end);
+        }
+        if (breakStart != 0) {
+            total += overlap(rangeStart, rangeEnd, breakStart, Math.min(now, rangeEnd));
+        }
+        return total;
+    }
+
+    private String hoursString(long millis) {
+        return String.format(Locale.getDefault(), "%.2f h", millis / 3600000d);
+    }
+
+    private String money(long cents) {
+        return String.format(Locale.US, "$%.2f", cents / 100d);
+    }
+
+    private String setting(String key) {
+        return getPreferences().getString(key, "");
+    }
+
+    private String rateSetting(String key) {
+        int cents = getPreferences().getInt(key, 0);
+        return cents <= 0 ? "" : String.format(Locale.US, "%.2f", cents / 100d);
+    }
+
+    private String breakPolicyText() {
+        if (!breakPolicySet) {
+            return "Not set";
+        }
+        return breaksPaid ? "Paid" : "Unpaid";
     }
 
     private String formatDuration(long millis) {
@@ -799,8 +1236,57 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final class RosterEntry {
+        final LocalDate date;
+        final String site;
+        final String startTime;
+        final String finishTime;
+        final boolean rest;
+
+        RosterEntry(LocalDate date, String site, String startTime,
+                    String finishTime, boolean rest) {
+            this.date = date;
+            this.site = site;
+            this.startTime = startTime;
+            this.finishTime = finishTime;
+            this.rest = rest;
+        }
+    }
+
+    private static final class PeriodSummary {
+        final long start;
+        final long end;
+        final long paidMillis;
+        final long breakMillis;
+        final long grossCents;
+        final boolean configured;
+
+        PeriodSummary(long start, long end, long paidMillis, long breakMillis,
+                      long grossCents, boolean configured) {
+            this.start = start;
+            this.end = end;
+            this.paidMillis = paidMillis;
+            this.breakMillis = breakMillis;
+            this.grossCents = grossCents;
+            this.configured = configured;
+        }
+
+        static PeriodSummary unconfigured() {
+            return new PeriodSummary(0, 0, 0, 0, 0, false);
+        }
+
+        String grossEstimate() {
+            return configured ? String.format(Locale.US, "$%.2f EST.", grossCents / 100d)
+                    : "NOT CONFIGURED";
+        }
+
+        boolean grossConfigured() {
+            return configured;
+        }
+    }
+
     private final class HomeCanvas extends View {
-        private final Bitmap artwork;
+        private final Bitmap[] artwork = new Bitmap[5];
         private final Paint imagePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint shapePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -811,20 +1297,28 @@ public class MainActivity extends Activity {
 
         HomeCanvas(Context context) {
             super(context);
-            Bitmap decoded;
-            try (java.io.InputStream input = getAssets().open("ShiftMate_HomeScreen.png")) {
+            String[] files = {
+                    "shiftmate_home.png",
+                    "shiftmate_roster.png",
+                    "shiftmate_hours.png",
+                    "shiftmate_pay.png",
+                    "shiftmate_setup.png"
+            };
+            for (int i = 0; i < files.length; i++) {
                 BitmapFactory.Options options = new BitmapFactory.Options();
                 options.inScaled = false;
-                decoded = BitmapFactory.decodeStream(input, null, options);
-            } catch (java.io.IOException exception) {
-                throw new IllegalStateException("Unable to load ShiftMate home artwork", exception);
+                try (java.io.InputStream input = getAssets().open(files[i])) {
+                    artwork[i] = BitmapFactory.decodeStream(input, null, options);
+                } catch (java.io.IOException exception) {
+                    throw new IllegalStateException("Unable to load " + files[i], exception);
+                }
+                if (artwork[i] == null || artwork[i].getWidth() != WIDTH
+                        || artwork[i].getHeight() != HEIGHT) {
+                    throw new IllegalStateException("ShiftMate screen artwork has unexpected dimensions");
+                }
             }
-            if (decoded == null || decoded.getWidth() != WIDTH || decoded.getHeight() != HEIGHT) {
-                throw new IllegalStateException("ShiftMate home artwork has unexpected dimensions");
-            }
-            artwork = decoded;
             setFocusable(true);
-            setContentDescription("ShiftMate home. Tap Start, Break or End, or use the bottom navigation.");
+            setContentDescription("ShiftMate. Use the bottom navigation to switch screens.");
         }
 
         @Override
@@ -837,90 +1331,193 @@ public class MainActivity extends Activity {
             canvas.save();
             canvas.translate(offsetX, offsetY);
             canvas.scale(scale, scale);
-            canvas.drawBitmap(artwork, 0, 0, imagePaint);
+            canvas.drawBitmap(artwork[screen], 0, 0, imagePaint);
             drawLiveText(canvas);
             canvas.restore();
         }
 
         private void drawLiveText(Canvas canvas) {
-            drawFit(canvas, "TODAY'S ROSTER", 202, 337, 38, 730, WHITE, true, false);
-            drawFit(canvas, rosterLine(), 202, 385, 27, 716, WHITE, false, false);
+            switch (screen) {
+                case SCREEN_HOME:
+                    drawHome(canvas);
+                    break;
+                case SCREEN_ROSTER:
+                    drawRoster(canvas);
+                    break;
+                case SCREEN_HOURS:
+                    drawHours(canvas);
+                    break;
+                case SCREEN_PAY:
+                    drawPay(canvas);
+                    break;
+                case SCREEN_SETUP:
+                    drawSetup(canvas);
+                    break;
+                default:
+                    break;
+            }
+        }
 
+        private void drawHome(Canvas canvas) {
+            long now = System.currentTimeMillis();
             boolean running = shiftStart != 0;
             boolean onBreak = breakStart != 0;
+            drawFit(canvas, rosterLine(), 195, 366, 29, 715, WHITE, true, false);
             int statusColor = !running ? GREY : (onBreak ? GOLD : GREEN);
             shapePaint.setColor(statusColor);
             shapePaint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(319, 483, 16, shapePaint);
+            canvas.drawCircle(316, 489, 17, shapePaint);
             shapePaint.setColor(WHITE);
             shapePaint.setStyle(Paint.Style.STROKE);
             shapePaint.setStrokeWidth(4);
-            canvas.drawCircle(319, 483, 20, shapePaint);
+            canvas.drawCircle(316, 489, 21, shapePaint);
             shapePaint.setStyle(Paint.Style.FILL);
             drawFit(canvas, onBreak ? "ON BREAK" : (running ? "SHIFT STATUS" : "NOT CLOCKED IN"),
-                    367, 500, 35, 510, WHITE, true, false);
-            drawFit(canvas, "SHIFT TIMER", 476, 542, 25, 500, WHITE, true, true);
-            long elapsed = running
-                    ? Math.max(0, System.currentTimeMillis() - shiftStart
-                    - unpaidBreakMillis
-                    - (breakStart != 0 && !activeBreakPaid
-                    ? System.currentTimeMillis() - breakStart : 0))
-                    : 0;
-            drawFit(canvas, formatDuration(elapsed), 476, 600, 78, 650, WHITE, true, true);
-            drawFit(canvas, "PAID SHIFT TIME", 476, 655, 34, 540, WHITE, true, true);
+                    366, 502, 34, 495, WHITE, true, false);
+            drawFit(canvas, "SHIFT TIMER", 470, 540, 25, 475, WHITE, true, true);
+            drawFit(canvas, formatDuration(running ? paidElapsed(now) : 0),
+                    470, 604, 84, 650, WHITE, true, true);
+            drawFit(canvas, "PAID SHIFT TIME", 470, 655, 34, 540, WHITE, true, true);
 
             if (!running) {
-                shapePaint.setColor(Color.argb(150, 100, 100, 100));
-                canvas.drawRoundRect(new RectF(635, 714, 937, 834),
-                        20, 20, shapePaint);
+                shapePaint.setColor(Color.argb(165, 100, 100, 100));
+                canvas.drawRoundRect(new RectF(628, 722, 932, 841), 24, 24, shapePaint);
             }
 
-            long[] period = currentPeriod();
-            long periodMillis = period == null ? 0
-                    : store.paidMillisInRange(period[0], period[1]);
-            if (period != null && running) {
-                periodMillis += activePaidMillis(period[0], period[1],
-                        System.currentTimeMillis());
+            PeriodSummary summary = periodSummary(now);
+            drawFit(canvas, summary.configured ? hoursString(summary.paidMillis) : "SET PERIOD",
+                    166, 953, 28, 287, summary.configured ? WHITE : MUTED, true, false);
+            drawFit(canvas, summary.grossEstimate(), 638, 953, 25, 280,
+                    summary.grossConfigured() ? WHITE : MUTED, true, false);
+            drawFit(canvas, paydayText(), 203, 1085, 30, 690, WHITE, true, false);
+            drawFit(canvas, rosterUpdate.isEmpty() ? "Awaiting roster update" : rosterUpdate,
+                    220, 1253, 23, 690, WHITE, false, false);
+        }
+
+        private void drawRoster(Canvas canvas) {
+            LocalDate monday = rosterWeekStart();
+            LocalDate sunday = monday.plusDays(6);
+            drawFit(canvas, monday.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
+                    + "  -  " + sunday.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())),
+                    470, 461, 30, 585, WHITE, true, true);
+            List<RosterEntry> entries = store.rostersBetween(monday, sunday);
+            for (int day = 0; day < 7; day++) {
+                LocalDate date = monday.plusDays(day);
+                RosterEntry entry = findRoster(entries, date);
+                String value = entry == null ? "" : (entry.rest ? "REST DAY"
+                        : joinRoster(entry.site, entry.startTime, entry.finishTime));
+                drawFit(canvas, value, 164, 578 + day * 58, 25, 746, WHITE,
+                        true, false);
             }
+            String intel = rosterUpdate.isEmpty()
+                    ? "Roster updates are entered manually" : rosterUpdate;
+            drawFit(canvas, intel, 218, 1250, 24, 692, WHITE, false, false);
+        }
 
-            drawFit(canvas, "FORTNIGHT HOURS", 168, 908, 31, 295, WHITE, true, false);
-            String hours = period == null ? "SET PERIOD IN SETUP"
-                    : String.format(Locale.getDefault(), "%.2f hours", periodMillis / 3600000d);
-            drawFit(canvas, hours, 168, 959, period == null ? 20 : 29,
-                    292, period == null ? MUTED : WHITE, true, false);
+        private void drawHours(Canvas canvas) {
+            PeriodSummary summary = periodSummary(System.currentTimeMillis());
+            drawPeriodLabel(canvas, summary);
+            drawMetric(canvas, "SET PERIOD", 162, 475, summary.configured
+                    ? hoursString(summary.paidMillis) : "--");
+            drawMetric(canvas, "BREAK TIME", 628, 475,
+                    summary.configured ? hoursString(summary.breakMillis) : "--");
+            drawMetric(canvas, "OVERTIME", 162, 626,
+                    "NOT CONFIGURED");
+            drawMetric(canvas, "FORTNIGHT TOTAL", 628, 626,
+                    summary.configured ? hoursString(summary.paidMillis) : "--");
 
-            drawFit(canvas, "EST. GROSS PAY", 649, 908, 31, 275, WHITE, true, false);
-            int rateCents = getPreferences().getInt(KEY_BASE_CENTS, 0);
-            String payMode = getPreferences().getString(KEY_PAY_MODE, "");
-            String gross;
-            int grossColor = WHITE;
-            if (period == null) {
-                gross = "SET PAY PERIOD";
-                grossColor = MUTED;
-            } else if (rateCents <= 0) {
-                gross = "SET BASE RATE";
-                grossColor = MUTED;
-            } else if (!"BASE_ONLY".equals(payMode)) {
-                gross = "ESTIMATE NOT CONFIGURED";
-                grossColor = MUTED;
-            } else {
-                long cents = BigDecimal.valueOf(periodMillis)
-                        .multiply(BigDecimal.valueOf(rateCents))
-                        .divide(BigDecimal.valueOf(3600000), 0, RoundingMode.HALF_UP)
-                        .longValue();
-                gross = String.format(Locale.US, "$%.2f EST.", cents / 100d);
+            List<ShiftRecord> shifts = summary.configured
+                    ? store.getShiftsBetween(summary.start, summary.end) : new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                int baseline = 904 + i * 48;
+                if (i >= shifts.size()) {
+                    continue;
+                }
+                ShiftRecord shift = shifts.get(shifts.size() - 1 - i);
+                drawFit(canvas, new SimpleDateFormat("dd/MM", Locale.getDefault())
+                        .format(new Date(shift.start)), 92, baseline, 22, 100, WHITE, false, true);
+                drawFit(canvas, timeText(shift.start) + "-" + timeText(shift.end),
+                        280, baseline, 21, 166, WHITE, false, true);
+                drawFit(canvas, hoursString(shift.paidMillis), 440, baseline, 20, 115,
+                        WHITE, false, true);
+                drawFit(canvas, hoursString(shift.unpaidMillis), 575, baseline, 20, 105,
+                        WHITE, false, true);
+                drawFit(canvas, "--", 715, baseline, 20, 80, MUTED, false, true);
+                drawFit(canvas, hoursString(shift.paidMillis), 850, baseline, 20, 100,
+                        WHITE, false, true);
             }
-            drawFit(canvas, gross, 649, 959, 28, 275, grossColor, true, false);
+        }
 
-            drawFit(canvas, "NEXT PAYDAY", 228, 1053, 35, 670, WHITE, true, false);
-            drawFit(canvas, paydayText(), 228, 1095, 28, 670, WHITE, false, false);
+        private void drawPay(Canvas canvas) {
+            PeriodSummary summary = periodSummary(System.currentTimeMillis());
+            drawPeriodLabel(canvas, summary);
+            int rate = getPreferences().getInt(KEY_BASE_CENTS, 0);
+            String ordinary = summary.configured && rate > 0
+                    && "BASE_ONLY".equals(getPreferences().getString(KEY_PAY_MODE, ""))
+                    ? money(summary.grossCents) : "NOT CONFIGURED";
+            drawMetric(canvas, "ORDINARY PAY", 160, 476, ordinary);
+            drawMetric(canvas, "OVERTIME PAY", 622, 476, "NOT CONFIGURED");
+            drawMetric(canvas, "ALLOWANCES / PENALTIES", 160, 607, "NOT CONFIGURED");
+            drawMetric(canvas, "EST. GROSS PAY", 622, 607, summary.grossEstimate());
+            drawMetric(canvas, "EST. TAKE-HOME PAY", 160, 738, "NOT CONFIGURED");
+            drawMetric(canvas, "NEXT PAYDAY", 622, 738, paydayText());
 
-            drawFit(canvas, "ROSTER INTELLIGENCE", 229, 1191, 34, 670, WHITE, true, false);
-            drawFit(canvas, "Bob Wolf \u2022 Roster import / status",
-                    229, 1235, 27, 680, WHITE, false, false);
-            String update = rosterUpdate.isEmpty()
-                    ? "Awaiting roster update" : rosterUpdate;
-            drawFit(canvas, update, 229, 1260, 20, 675, MUTED, false, false);
+            drawFit(canvas, "Gross estimate", 34, 978, 20, 288, WHITE, false, false);
+            drawFit(canvas, summary.grossEstimate(), 480, 978, 20, 280, WHITE, false, true);
+            drawFit(canvas, getPreferences().getString(KEY_ACTUAL_GROSS, "NOT ENTERED"),
+                    782, 978, 20, 270, WHITE, false, true);
+            drawFit(canvas, "Take-home", 34, 1024, 20, 288, WHITE, false, false);
+            drawFit(canvas, "NOT CONFIGURED", 480, 1024, 19, 280, MUTED, false, true);
+            drawFit(canvas, getPreferences().getString(KEY_ACTUAL_NET, "NOT ENTERED"),
+                    782, 1024, 20, 270, WHITE, false, true);
+            drawFit(canvas, "Hours", 34, 1070, 20, 288, WHITE, false, false);
+            drawFit(canvas, summary.configured ? hoursString(summary.paidMillis) : "--",
+                    480, 1070, 20, 280, WHITE, false, true);
+            drawFit(canvas, "From payslip", 782, 1070, 20, 270, WHITE, false, true);
+        }
+
+        private void drawSetup(Canvas canvas) {
+            drawFit(canvas, setting(KEY_EMPLOYER), 210, 418, 22, 236, WHITE, false, false);
+            drawFit(canvas, getPreferences().getString(KEY_ROSTER_SITE, ""),
+                    210, 462, 22, 236, WHITE, false, false);
+            drawFit(canvas, setting(KEY_ROLE), 210, 505, 22, 236, WHITE, false, false);
+            drawFit(canvas, setting(KEY_PAY_FREQUENCY), 688, 419, 21, 205, WHITE, false, false);
+            drawFit(canvas, setting(KEY_PAYDAY_DAY), 688, 464, 21, 205, WHITE, false, false);
+            drawFit(canvas, setting(KEY_PERIOD_ANCHOR), 688, 507, 19, 180, WHITE, false, false);
+
+            drawFit(canvas, rateSetting(KEY_BASE_CENTS), 250, 660, 21, 194, WHITE, false, false);
+            drawFit(canvas, rateSetting(KEY_OVERTIME_CENTS), 250, 704, 21, 194, WHITE, false, false);
+            drawFit(canvas, rateSetting(KEY_DOUBLE_CENTS), 250, 748, 21, 194, WHITE, false, false);
+            drawFit(canvas, rateSetting(KEY_SATURDAY_CENTS), 710, 660, 21, 198, WHITE, false, false);
+            drawFit(canvas, rateSetting(KEY_SUNDAY_CENTS), 710, 704, 21, 198, WHITE, false, false);
+            drawFit(canvas, rateSetting(KEY_HOLIDAY_CENTS), 710, 748, 21, 198, WHITE, false, false);
+
+            drawFit(canvas, setting(KEY_STANDARD_HOURS), 307, 900, 20, 132, WHITE, false, false);
+            drawFit(canvas, setting(KEY_DEFAULT_BREAK_MINUTES), 307, 945, 20, 132, WHITE, false, false);
+            drawFit(canvas, setting("auto_break"), 307, 986, 20, 132, WHITE, false, false);
+            drawFit(canvas, breakPolicyText(), 520, 934, 18, 390, WHITE, false, false);
+
+            drawFit(canvas, setting(KEY_OT_AFTER), 308, 1137, 20, 133, WHITE, false, false);
+            drawFit(canvas, setting(KEY_OT_DAILY), 308, 1178, 20, 133, WHITE, false, false);
+            drawFit(canvas, setting(KEY_OT_WEEKLY), 308, 1220, 20, 133, WHITE, false, false);
+            drawFit(canvas, setting("24_hour"), 530, 1147, 18, 360, WHITE, false, false);
+            drawFit(canvas, setting(KEY_SHOW_GROSS), 530, 1185, 18, 360, WHITE, false, false);
+            drawFit(canvas, setting(KEY_SHOW_WAGE_PER_SHIFT), 530, 1224, 18, 360, WHITE, false, false);
+        }
+
+        private void drawMetric(Canvas canvas, String label, float x, float baseline, String value) {
+            drawFit(canvas, value, x, baseline + 30, value.length() > 19 ? 17 : 23,
+                    280, WHITE, true, false);
+        }
+
+        private void drawPeriodLabel(Canvas canvas, PeriodSummary summary) {
+            String label = summary.configured
+                    ? new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(summary.start))
+                    + " - " + new SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+                    .format(new Date(summary.end - 1))
+                    : "SET PAY PERIOD IN SETUP";
+            drawFit(canvas, label, WIDTH / 2f, 375, 28, 610,
+                    summary.configured ? WHITE : MUTED, true, true);
         }
 
         private void drawFit(Canvas canvas, String value, float x, float baseline,
@@ -949,7 +1546,7 @@ public class MainActivity extends Activity {
                 int target = targetAt(imageX, imageY);
                 if (target != 0 && target == downTarget) {
                     performClick();
-                    onHomeTap(imageX, imageY);
+                    onScreenTap(imageX, imageY);
                 }
                 downTarget = 0;
                 return true;
@@ -962,21 +1559,41 @@ public class MainActivity extends Activity {
         }
 
         private int targetAt(float x, float y) {
-            if (y >= 713 && y <= 837) {
-                if (x >= 14 && x <= 324) {
-                    return 1;
-                }
-                if (x >= 334 && x <= 624 && shiftStart != 0) {
-                    return 2;
-                }
-                if (x >= 633 && x <= 939 && shiftStart != 0) {
-                    return 3;
-                }
-            }
-            if (y >= 1290 && y <= 1460 && x >= 16 && x <= 937) {
+            if (y >= 1370 && y <= 1555 && x >= 10 && x <= 935) {
                 return 4;
             }
-            return 0;
+            switch (screen) {
+                case SCREEN_HOME:
+                    if (y >= 285 && y <= 430) {
+                        return 1;
+                    }
+                    if (y >= 710 && y <= 850 && x >= 10 && x <= 935) {
+                        if (x >= 630 && shiftStart == 0) {
+                            return 0;
+                        }
+                        if (x >= 330 && x < 630 && shiftStart == 0) {
+                            return 0;
+                        }
+                        return 1;
+                    }
+                    return 0;
+                case SCREEN_ROSTER:
+                    return (y >= 400 && y <= 490)
+                            || (y >= 535 && y <= 960)
+                            || (y >= 1005 && y <= 1120) ? 1 : 0;
+                case SCREEN_HOURS:
+                    return (y >= 318 && y <= 410)
+                            || (y >= 875 && y <= 1168)
+                            || (y >= 1180 && y <= 1395) ? 1 : 0;
+                case SCREEN_PAY:
+                    return (y >= 315 && y <= 410)
+                            || (y >= 420 && y <= 795)
+                            || (y >= 1240 && y <= 1367) ? 1 : 0;
+                case SCREEN_SETUP:
+                    return y >= 330 && y <= 1380 ? 1 : 0;
+                default:
+                    return 0;
+            }
         }
 
         @Override
@@ -988,7 +1605,7 @@ public class MainActivity extends Activity {
 
     private final class ShiftStore extends SQLiteOpenHelper {
         private static final String DATABASE = "shiftmate.db";
-        private static final int VERSION = 2;
+        private static final int VERSION = 3;
 
         ShiftStore(Context context) {
             super(context, DATABASE, null, VERSION);
@@ -1004,6 +1621,9 @@ public class MainActivity extends Activity {
             if (oldVersion < 2) {
                 createBreakTable(db);
             }
+            if (oldVersion < 3) {
+                createRosterTable(db);
+            }
         }
 
         private void createShiftTables(SQLiteDatabase db) {
@@ -1014,6 +1634,17 @@ public class MainActivity extends Activity {
                     + "unpaid_millis INTEGER NOT NULL,"
                     + "paid_millis INTEGER NOT NULL)");
             createBreakTable(db);
+            createRosterTable(db);
+        }
+
+        private void createRosterTable(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE rosters ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + "date TEXT NOT NULL UNIQUE,"
+                    + "site TEXT NOT NULL,"
+                    + "start_time TEXT NOT NULL,"
+                    + "finish_time TEXT NOT NULL,"
+                    + "rest INTEGER NOT NULL)");
         }
 
         private void createBreakTable(SQLiteDatabase db) {
@@ -1113,6 +1744,81 @@ public class MainActivity extends Activity {
                 }
             }
             return results;
+        }
+
+        List<ShiftRecord> getShiftsBetween(long rangeStart, long rangeEnd) {
+            ArrayList<ShiftRecord> results = new ArrayList<>();
+            SQLiteDatabase db = getReadableDatabase();
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT id,start_millis,end_millis,unpaid_millis,paid_millis "
+                            + "FROM shifts WHERE start_millis < ? AND end_millis > ? "
+                            + "ORDER BY start_millis ASC",
+                    new String[]{String.valueOf(rangeEnd), String.valueOf(rangeStart)})) {
+                while (cursor.moveToNext()) {
+                    results.add(new ShiftRecord(cursor.getLong(0), cursor.getLong(1),
+                            cursor.getLong(2), cursor.getLong(3), cursor.getLong(4)));
+                }
+            }
+            return results;
+        }
+
+        long breakMillisInRange(long rangeStart, long rangeEnd) {
+            SQLiteDatabase db = getReadableDatabase();
+            long total = 0;
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT start_millis,end_millis FROM breaks "
+                            + "WHERE start_millis < ? AND end_millis > ?",
+                    new String[]{String.valueOf(rangeEnd), String.valueOf(rangeStart)})) {
+                while (cursor.moveToNext()) {
+                    total += overlap(rangeStart, rangeEnd,
+                            cursor.getLong(0), cursor.getLong(1));
+                }
+            }
+            return total;
+        }
+
+        void saveRoster(LocalDate date, String site, String startTime,
+                        String finishTime, boolean rest) {
+            SQLiteDatabase db = getWritableDatabase();
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("date", date.toString());
+            values.put("site", site);
+            values.put("start_time", startTime);
+            values.put("finish_time", finishTime);
+            values.put("rest", rest ? 1 : 0);
+            db.insertWithOnConflict("rosters", null, values,
+                    SQLiteDatabase.CONFLICT_REPLACE);
+        }
+
+        RosterEntry rosterFor(LocalDate date) {
+            SQLiteDatabase db = getReadableDatabase();
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT date,site,start_time,finish_time,rest "
+                            + "FROM rosters WHERE date=?",
+                    new String[]{date.toString()})) {
+                if (cursor.moveToFirst()) {
+                    return new RosterEntry(LocalDate.parse(cursor.getString(0)),
+                            cursor.getString(1), cursor.getString(2),
+                            cursor.getString(3), cursor.getInt(4) != 0);
+                }
+            }
+            return null;
+        }
+
+        List<RosterEntry> rostersBetween(LocalDate start, LocalDate end) {
+            ArrayList<RosterEntry> entries = new ArrayList<>();
+            SQLiteDatabase db = getReadableDatabase();
+            try (Cursor cursor = db.rawQuery(
+                    "SELECT date,site,start_time,finish_time,rest "
+                            + "FROM rosters WHERE date>=? AND date<=?",
+                    new String[]{start.toString(), end.toString()})) {
+                while (cursor.moveToNext()) {
+                    entries.add(new RosterEntry(LocalDate.parse(cursor.getString(0)),
+                            cursor.getString(1), cursor.getString(2),
+                            cursor.getString(3), cursor.getInt(4) != 0));
+                }
+            }
+            return entries;
         }
 
         boolean updateShift(long id, long start, long end) {
