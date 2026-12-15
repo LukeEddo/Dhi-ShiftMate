@@ -52,14 +52,29 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Verify APK signing certificate
+      - name: Sign and verify APK with permanent certificate
         shell: bash
         run: |
           set -euo pipefail
+          expected='ee1aeaaf8c50c34c88e47a89241473e1bab663a1a480e9469805a66b9f338347'
+          key_digest="$(keytool -exportcert -keystore "$SHIFT_MATE_KEYSTORE_PATH" -storetype PKCS12 -alias shiftmate -storepass:env SHIFT_MATE_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          echo "Restored key certificate SHA-256: $key_digest"
+          if [[ "$key_digest" != "$expected" ]]; then
+            echo "::error::The restored signing key does not match the permanent ShiftMate certificate."
+            exit 1
+          fi
           signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -n "$signer"
-          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/shiftmate-cert.txt"
-          grep -Fqi 'Signer #1 certificate SHA-256 digest: ee1aeaaf8c50c34c88e47a89241473e1bab663a1a480e9469805a66b9f338347' "$RUNNER_TEMP/shiftmate-cert.txt"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signed="$RUNNER_TEMP/shiftmate-signed.apk"
+          "$signer" sign --ks "$SHIFT_MATE_KEYSTORE_PATH" --ks-type PKCS12 --ks-key-alias shiftmate --ks-pass env:SHIFT_MATE_KEYSTORE_PASSWORD --key-pass env:SHIFT_MATE_KEYSTORE_PASSWORD --out "$signed" "$apk"
+          "$signer" verify --verbose --print-certs "$signed" | tee "$RUNNER_TEMP/shiftmate-cert.txt"
+          actual="$(awk '/^Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}' "$RUNNER_TEMP/shiftmate-cert.txt")"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::APK signer fingerprint does not match the permanent ShiftMate certificate."
+            exit 1
+          fi
+          mv "$signed" "$apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
