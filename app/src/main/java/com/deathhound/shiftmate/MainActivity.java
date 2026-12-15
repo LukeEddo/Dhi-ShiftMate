@@ -688,6 +688,13 @@ public class MainActivity extends Activity {
                 resetSetup();
             } else if (x < 615) {
                 toast("Settings import is not available yet.");
+            } else if (x <= 935) {
+                // Settings are applied by their editors; commit waits for pending writes.
+                new Thread(() -> {
+                    boolean saved = getPreferences().edit().commit();
+                    runOnUiThread(() -> toast(saved ? "Settings saved."
+                            : "Unable to save settings. Please try again."));
+                }, "shiftmate-save-settings").start();
             }
             return;
         }
@@ -1286,8 +1293,7 @@ public class MainActivity extends Activity {
             if (button == null) {
                 continue;
             }
-            boolean positive = which == AlertDialog.BUTTON_POSITIVE
-                    && !"SAVE".equalsIgnoreCase(button.getText().toString().trim());
+            boolean positive = which == AlertDialog.BUTTON_POSITIVE;
             button.setTextColor(positive ? Color.BLACK : WHITE);
             button.setTextSize(16);
             button.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -1615,6 +1621,8 @@ public class MainActivity extends Activity {
             drawPreferenceCheck(canvas, "24_hour", 536, 1131);
             drawPreferenceCheck(canvas, KEY_SHOW_GROSS, 536, 1170);
             drawPreferenceCheck(canvas, KEY_SHOW_WAGE_PER_SHIFT, 536, 1209);
+            // The right-hand SETUP button outline is part of the existing artwork.
+            drawFit(canvas, "SAVE", 777, 1339, 28, 250, WHITE, true, true);
         }
 
         private void drawPreferenceCheck(Canvas canvas, String key, float x, float y) {
