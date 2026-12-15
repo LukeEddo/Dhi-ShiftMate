@@ -1286,7 +1286,8 @@ public class MainActivity extends Activity {
             if (button == null) {
                 continue;
             }
-            boolean positive = which == AlertDialog.BUTTON_POSITIVE;
+            boolean positive = which == AlertDialog.BUTTON_POSITIVE
+                    && !"SAVE".equalsIgnoreCase(button.getText().toString().trim());
             button.setTextColor(positive ? Color.BLACK : WHITE);
             button.setTextSize(16);
             button.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
