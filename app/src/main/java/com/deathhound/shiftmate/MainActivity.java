@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     private static final String KEY_SHOW_WAGE_PER_SHIFT = "show_wage_per_shift";
     private static final String KEY_ACTUAL_GROSS = "actual_gross";
     private static final String KEY_ACTUAL_NET = "actual_net";
+    private static final String KEY_TAX_PERCENT = "estimated_tax_percent";
     private static final String KEY_ROSTER_WEEK_OFFSET = "roster_week_offset";
 
     private static final int WIDTH = 941;
@@ -255,6 +256,8 @@ public class MainActivity extends Activity {
                     } else {
                         switchScreen(SCREEN_SETUP);
                     }
+                } else if (y >= 700 && y <= 795 && x >= 10 && x < WIDTH / 2f) {
+                    editTaxRate();
                 } else if (y >= 420 && y <= 790) {
                     switchScreen(SCREEN_SETUP);
                 }
@@ -791,6 +794,7 @@ public class MainActivity extends Activity {
         form.addView(anchor);
         form.addView(length);
         form.addView(payMode);
+        EditText tax = addTaxField(form);
         form.addView(notice);
         AlertDialog dialog = dhiDialog("PAY PERIOD")
                 .setView(scrollForm(form))
@@ -811,6 +815,9 @@ public class MainActivity extends Activity {
                             }
                         }
                         android.content.SharedPreferences.Editor editor = getPreferences().edit();
+                        if (!readTaxField(tax, editor)) {
+                            return;
+                        }
                         if (date.isEmpty() && periodDays == 0) {
                             editor.remove(KEY_PERIOD_ANCHOR).remove(KEY_PERIOD_DAYS);
                         } else {
@@ -828,6 +835,99 @@ public class MainActivity extends Activity {
                     }
                 }));
         showDhiDialog(dialog);
+    }
+
+    private BigDecimal taxPercent() {
+        try {
+            String value = getPreferences().getString(KEY_TAX_PERCENT, "");
+            if (value.isEmpty()) {
+                return null;
+            }
+            BigDecimal percent = new BigDecimal(value);
+            return percent.compareTo(BigDecimal.ZERO) >= 0
+                    && percent.compareTo(BigDecimal.valueOf(100)) <= 0 ? percent : null;
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private EditText addTaxField(LinearLayout form) {
+        TextView label = new TextView(dialogContext());
+        label.setText("Estimated tax rate (%)");
+        label.setTextColor(WHITE);
+        label.setTextSize(16);
+        form.addView(label);
+        EditText tax = input("e.g. 20");
+        tax.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        BigDecimal saved = taxPercent();
+        if (saved != null) {
+            tax.setText(saved.stripTrailingZeros().toPlainString());
+        }
+        form.addView(tax);
+        TextView note = new TextView(dialogContext());
+        note.setText("Optional flat percentage of gross pay. Estimate only; not ATO withholding. Leave blank to disable take-home estimates.");
+        note.setTextColor(MUTED);
+        note.setTextSize(14);
+        form.addView(note);
+        return tax;
+    }
+
+    private boolean readTaxField(EditText tax, android.content.SharedPreferences.Editor editor) {
+        String value = tax.getText().toString().trim();
+        if (value.isEmpty()) {
+            editor.remove(KEY_TAX_PERCENT);
+            return true;
+        }
+        try {
+            BigDecimal percent = new BigDecimal(value).stripTrailingZeros();
+            if (percent.compareTo(BigDecimal.ZERO) < 0
+                    || percent.compareTo(BigDecimal.valueOf(100)) > 0
+                    || percent.scale() > 2) {
+                throw new IllegalArgumentException();
+            }
+            editor.putString(KEY_TAX_PERCENT, percent.toPlainString());
+            return true;
+        } catch (RuntimeException exception) {
+            tax.setError("Enter 0 to 100, with up to 2 decimal places.");
+            tax.requestFocus();
+            return false;
+        }
+    }
+
+    private void editTaxRate() {
+        LinearLayout form = dialogForm();
+        EditText tax = addTaxField(form);
+        AlertDialog dialog = dhiDialog("TAX RATE")
+                .setView(scrollForm(form))
+                .setPositiveButton("SAVE", null)
+                .setNegativeButton("CANCEL", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    android.content.SharedPreferences.Editor editor = getPreferences().edit();
+                    if (readTaxField(tax, editor)) {
+                        editor.apply();
+                        home.invalidate();
+                        dialog.dismiss();
+                    }
+                }));
+        showDhiDialog(dialog);
+    }
+
+    private String takeHomeEstimate(PeriodSummary summary) {
+        BigDecimal percent = taxPercent();
+        if (percent == null) {
+            return "TAP TO SET TAX %";
+        }
+        if (!summary.configured || getPreferences().getInt(KEY_BASE_CENTS, 0) <= 0
+                || !"BASE_ONLY".equals(getPreferences().getString(KEY_PAY_MODE, ""))) {
+            return "SET PAY PERIOD / RATE";
+        }
+        long netCents = BigDecimal.valueOf(summary.grossCents)
+                .multiply(BigDecimal.valueOf(100).subtract(percent))
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
+                .longValue();
+        return money(netCents) + " EST.";
     }
 
     private void editRateSetting(String title, String key) {
@@ -1577,7 +1677,13 @@ public class MainActivity extends Activity {
             drawMetric(canvas, "OVERTIME PAY", 622, 476, "NOT CONFIGURED");
             drawMetric(canvas, "ALLOWANCES / PENALTIES", 160, 607, "NOT CONFIGURED");
             drawMetric(canvas, "EST. GROSS PAY", 622, 607, summary.grossEstimate());
-            drawMetric(canvas, "EST. TAKE-HOME PAY", 160, 738, "NOT CONFIGURED");
+            String takeHome = takeHomeEstimate(summary);
+            drawMetric(canvas, "EST. TAKE-HOME PAY", 160, 738, takeHome);
+            BigDecimal tax = taxPercent();
+            if (tax != null) {
+                drawFit(canvas, "TAX " + tax.stripTrailingZeros().toPlainString() + "% - TAP TO EDIT",
+                        160, 795, 17, 280, MUTED, false, false);
+            }
             drawMetric(canvas, "NEXT PAYDAY", 622, 738, paydayText());
 
             drawFit(canvas, "Gross estimate", 34, 978, 20, 288, WHITE, false, false);
@@ -1585,7 +1691,7 @@ public class MainActivity extends Activity {
             drawFit(canvas, getPreferences().getString(KEY_ACTUAL_GROSS, "NOT ENTERED"),
                     782, 978, 20, 270, WHITE, false, true);
             drawFit(canvas, "Take-home", 34, 1024, 20, 288, WHITE, false, false);
-            drawFit(canvas, "NOT CONFIGURED", 480, 1024, 19, 280, MUTED, false, true);
+            drawFit(canvas, takeHome, 480, 1024, 19, 280, WHITE, false, true);
             drawFit(canvas, getPreferences().getString(KEY_ACTUAL_NET, "NOT ENTERED"),
                     782, 1024, 20, 270, WHITE, false, true);
             drawFit(canvas, "Hours", 34, 1070, 20, 288, WHITE, false, false);
