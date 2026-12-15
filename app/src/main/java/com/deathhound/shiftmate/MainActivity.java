@@ -4,6 +4,16 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.Button;
+import android.widget.ScrollView;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
@@ -303,8 +313,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseBreakPolicy(boolean beginBreakAfterChoice) {
-        new AlertDialog.Builder(this)
-                .setTitle("Break pay rule")
+        showDhiDialog(dhiDialog("Break pay rule")
                 .setMessage("Are breaks paid or unpaid? Set this now or later in SETUP.")
                 .setPositiveButton("PAID", (dialog, which) -> {
                     setBreakPolicy(true);
@@ -319,7 +328,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNeutralButton("NOT YET", null)
-                .show();
+                .create());
     }
 
     private void setBreakPolicy(boolean paid) {
@@ -361,13 +370,11 @@ public class MainActivity extends Activity {
         if (shiftStart == 0 || !acceptTap()) {
             return;
         }
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("End shift?")
+        AlertDialog dialog = showDhiDialog(dhiDialog("End shift?")
                 .setMessage("Clock off and save this shift?")
                 .setPositiveButton("YES", (ignored, which) -> endShift())
                 .setNegativeButton("NOT YET", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private void endShift() {
@@ -403,13 +410,11 @@ public class MainActivity extends Activity {
         nextMorning.set(Calendar.SECOND, 0);
         nextMorning.set(Calendar.MILLISECOND, 0);
         if (System.currentTimeMillis() > nextMorning.getTimeInMillis()) {
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("Forgot to clock off?")
+            AlertDialog dialog = showDhiDialog(dhiDialog("Forgot to clock off?")
                     .setMessage("Your shift from yesterday is still running. Check the finish time in HOURS after ending it.")
                     .setPositiveButton("KEEP RUNNING", null)
                     .setNegativeButton("END SHIFT", (ignored, which) -> confirmClockOut())
-                    .show();
-            enlargeDialogButtons(dialog);
+                    .create());
         }
     }
 
@@ -426,7 +431,7 @@ public class MainActivity extends Activity {
             finish.setText(existing.finishTime);
         }
         update.setText(rosterUpdate);
-        CheckBox rest = new CheckBox(this);
+        CheckBox rest = new CheckBox(dialogContext());
         rest.setText("REST DAY - NO SHIFT");
         rest.setTextColor(WHITE);
         rest.setTextSize(18);
@@ -436,10 +441,9 @@ public class MainActivity extends Activity {
         form.addView(finish);
         form.addView(rest);
         form.addView(update);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(selectedDate.equals(LocalDate.now())
+        AlertDialog dialog = showDhiDialog(dhiDialog(selectedDate.equals(LocalDate.now())
                         ? "TODAY'S ROSTER" : "ROSTER - " + selectedDate)
-                .setView(form)
+                .setView(scrollForm(form))
                 .setPositiveButton("SAVE", (ignored, which) -> {
                     rosterUpdate = update.getText().toString().trim();
                     store.saveRoster(selectedDate,
@@ -458,17 +462,14 @@ public class MainActivity extends Activity {
                     home.invalidate();
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private void showRosterImportInfo() {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Import roster")
+        AlertDialog dialog = showDhiDialog(dhiDialog("Import roster")
                 .setMessage("Automatic Facebook roster import is not connected. Enter Bob's roster with ADD SHIFT or tap a day.")
                 .setPositiveButton("OK", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private LocalDate rosterWeekStart() {
@@ -507,12 +508,10 @@ public class MainActivity extends Activity {
                     + format.format(new Date(shift.end)) + "  "
                     + formatDuration(shift.paidMillis);
         }
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("HOURS - tap a shift to edit")
+        AlertDialog dialog = showDhiDialog(dhiDialog("HOURS - tap a shift to edit")
                 .setItems(labels, (ignored, index) -> showShiftOptions(shifts.get(index)))
                 .setNegativeButton("CLOSE", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private void openShiftAtRow(int row) {
@@ -540,9 +539,8 @@ public class MainActivity extends Activity {
         form.addView(finish);
         form.addView(unpaid);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("ADD SHIFT")
-                .setView(form)
+        AlertDialog dialog = dhiDialog("ADD SHIFT")
+                .setView(scrollForm(form))
                 .setPositiveButton("SAVE", null)
                 .setNegativeButton("CANCEL", null)
                 .create();
@@ -579,8 +577,7 @@ public class MainActivity extends Activity {
                         toast("Enter a valid date and HH:mm times.");
                     }
                 }));
-        dialog.show();
-        enlargeDialogButtons(dialog);
+        showDhiDialog(dialog);
     }
 
     private void showPayslipEntry() {
@@ -593,9 +590,8 @@ public class MainActivity extends Activity {
         net.setText(getPreferences().getString(KEY_ACTUAL_NET, ""));
         form.addView(gross);
         form.addView(net);
-        new AlertDialog.Builder(this)
-                .setTitle("PAYSLIP COMPARISON")
-                .setView(form)
+        showDhiDialog(dhiDialog("PAYSLIP COMPARISON")
+                .setView(scrollForm(form))
                 .setPositiveButton("SAVE", (dialog, which) -> {
                     getPreferences().edit()
                             .putString(KEY_ACTUAL_GROSS,
@@ -606,12 +602,11 @@ public class MainActivity extends Activity {
                     home.invalidate();
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
+                .create());
     }
 
     private void showShiftOptions(ShiftRecord shift) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Saved shift")
+        AlertDialog dialog = showDhiDialog(dhiDialog("Saved shift")
                 .setItems(new String[]{"EDIT TIMES", "DELETE SHIFT"}, (ignored, choice) -> {
                     if (choice == 0) {
                         editShift(shift);
@@ -620,13 +615,11 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private void confirmDeleteShift(ShiftRecord shift) {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Delete saved shift?")
+        AlertDialog dialog = showDhiDialog(dhiDialog("Delete saved shift?")
                 .setMessage("This permanently removes the shift and its break records.")
                 .setPositiveButton("DELETE", (ignored, which) -> {
                     if (store.deleteShift(shift.id)) {
@@ -635,8 +628,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("KEEP", null)
-                .show();
-        enlargeDialogButtons(dialog);
+                .create());
     }
 
     private void editShift(ShiftRecord shift) {
@@ -646,7 +638,7 @@ public class MainActivity extends Activity {
         originalEnd.setTimeInMillis(shift.end);
         boolean use24Hour = DateFormat.is24HourFormat(this);
 
-        TimePickerDialog startDialog = new TimePickerDialog(this,
+        TimePickerDialog startDialog = new TimePickerDialog(this, R.style.DhiDialogTheme,
                 (TimePicker view, int hour, int minute) -> {
                     Calendar correctedStart = Calendar.getInstance();
                     correctedStart.setTimeInMillis(shift.start);
@@ -654,7 +646,7 @@ public class MainActivity extends Activity {
                     correctedStart.set(Calendar.MINUTE, minute);
                     correctedStart.set(Calendar.SECOND, 0);
                     correctedStart.set(Calendar.MILLISECOND, 0);
-                    TimePickerDialog finishDialog = new TimePickerDialog(this,
+                    TimePickerDialog finishDialog = new TimePickerDialog(this, R.style.DhiDialogTheme,
                             (finishView, finishHour, finishMinute) -> {
                                 Calendar correctedEnd = Calendar.getInstance();
                                 correctedEnd.setTimeInMillis(shift.end);
@@ -675,11 +667,11 @@ public class MainActivity extends Activity {
                             }, originalEnd.get(Calendar.HOUR_OF_DAY),
                             originalEnd.get(Calendar.MINUTE), use24Hour);
                     finishDialog.setTitle("Correct finish time");
-                    finishDialog.show();
+                    showDhiDialog(finishDialog);
                 }, originalStart.get(Calendar.HOUR_OF_DAY),
                 originalStart.get(Calendar.MINUTE), use24Hour);
         startDialog.setTitle("Correct start time");
-        startDialog.show();
+        showDhiDialog(startDialog);
     }
 
     private void showPaySetup() {
@@ -793,9 +785,8 @@ public class MainActivity extends Activity {
         form.addView(length);
         form.addView(payMode);
         form.addView(notice);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("PAY PERIOD")
-                .setView(form)
+        AlertDialog dialog = dhiDialog("PAY PERIOD")
+                .setView(scrollForm(form))
                 .setPositiveButton("SAVE", null)
                 .setNegativeButton("CANCEL", null)
                 .create();
@@ -829,8 +820,7 @@ public class MainActivity extends Activity {
                         toast("Enter a valid period start and length.");
                     }
                 }));
-        dialog.show();
-        enlargeDialogButtons(dialog);
+        showDhiDialog(dialog);
     }
 
     private void editRateSetting(String title, String key) {
@@ -840,9 +830,8 @@ public class MainActivity extends Activity {
         if (current > 0) {
             rate.setText(String.format(Locale.US, "%.2f", current / 100d));
         }
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(rate)
+        showDhiDialog(dhiDialog(title)
+                .setView(scrollForm(singleFieldForm(rate)))
                 .setPositiveButton("SAVE", (dialog, which) -> {
                     try {
                         String value = rate.getText().toString().trim();
@@ -859,15 +848,14 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
+                .create());
     }
 
     private void editTextSetting(String title, String key, String defaultValue) {
         EditText value = input(title);
         value.setText(setting(key));
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(value)
+        showDhiDialog(dhiDialog(title)
+                .setView(scrollForm(singleFieldForm(value)))
                 .setPositiveButton("SAVE", (dialog, which) -> {
                     getPreferences().edit()
                             .putString(key, value.getText().toString().trim())
@@ -879,7 +867,7 @@ public class MainActivity extends Activity {
                     home.invalidate();
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
+                .create());
     }
 
     private void chooseSetting(String title, String key, String[] choices) {
@@ -890,15 +878,14 @@ public class MainActivity extends Activity {
                 selected = i;
             }
         }
-        new AlertDialog.Builder(this)
-                .setTitle(title)
+        showDhiDialog(dhiDialog(title)
                 .setSingleChoiceItems(choices, selected, (dialog, which) -> {
                     getPreferences().edit().putString(key, choices[which]).apply();
                     home.invalidate();
                     dialog.dismiss();
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
+                .create());
     }
 
     private void togglePreference(String key, String label) {
@@ -909,8 +896,7 @@ public class MainActivity extends Activity {
     }
 
     private void resetSetup() {
-        new AlertDialog.Builder(this)
-                .setTitle("Reset settings?")
+        showDhiDialog(dhiDialog("Reset settings?")
                 .setMessage("This clears pay and setup preferences but keeps saved shifts and rosters.")
                 .setPositiveButton("RESET", (dialog, which) -> {
                     getPreferences().edit().clear().apply();
@@ -918,7 +904,7 @@ public class MainActivity extends Activity {
                     home.invalidate();
                 })
                 .setNegativeButton("CANCEL", null)
-                .show();
+                .create());
     }
 
     private long[] currentPeriod() {
@@ -1181,41 +1167,147 @@ public class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
+    // Shared DHI dialog skin; form values and actions remain native Android controls.
+    private Context dialogContext() {
+        return new ContextThemeWrapper(this, R.style.DhiDialogTheme);
+    }
+
+    private GradientDrawable dialogShape(int fill, int border, int strokeDp, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radiusDp));
+        shape.setStroke(dp(strokeDp), border);
+        return shape;
+    }
+
+    private AlertDialog.Builder dhiDialog(CharSequence title) {
+        Context context = dialogContext();
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER_HORIZONTAL);
+        header.setPadding(dp(18), dp(22), dp(18), dp(12));
+        TextView heading = new TextView(context);
+        heading.setText(title);
+        heading.setAllCaps(true);
+        heading.setTextColor(WHITE);
+        heading.setTextSize(25);
+        heading.setGravity(Gravity.CENTER);
+        heading.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            heading.setAccessibilityHeading(true);
+        }
+        header.addView(heading, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if ("ADD SHIFT".contentEquals(title)) {
+            TextView subtitle = new TextView(context);
+            subtitle.setText("Manual shift entry");
+            subtitle.setTextColor(MUTED);
+            subtitle.setTextSize(16);
+            subtitle.setGravity(Gravity.CENTER);
+            subtitle.setTypeface(Typeface.create("sans-serif", Typeface.ITALIC));
+            header.addView(subtitle);
+        }
+        return new AlertDialog.Builder(this, R.style.DhiDialogTheme)
+                .setTitle(title).setCustomTitle(header);
+    }
+
     private LinearLayout dialogForm() {
-        LinearLayout form = new LinearLayout(this);
+        LinearLayout form = new LinearLayout(dialogContext());
         form.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(18);
-        form.setPadding(padding, dp(8), padding, dp(8));
+        form.setPadding(dp(18), dp(4), dp(18), dp(8));
+        form.setFocusableInTouchMode(true);
         return form;
     }
 
+    private LinearLayout singleFieldForm(EditText field) {
+        LinearLayout form = dialogForm();
+        form.addView(field);
+        return form;
+    }
+
+    private ScrollView scrollForm(LinearLayout form) {
+        ScrollView scroll = new ScrollView(dialogContext());
+        scroll.setClipToPadding(false);
+        scroll.addView(form, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
     private EditText input(String hint) {
-        EditText field = new EditText(this);
+        EditText field = new EditText(dialogContext());
         field.setHint(hint);
         field.setTextSize(18);
+        field.setTextColor(WHITE);
+        field.setHintTextColor(MUTED);
         field.setSingleLine(true);
+        field.setMinHeight(dp(54));
+        field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setBackgroundTintList(null);
+        field.setBackground(dialogShape(Color.rgb(12, 12, 12), ORANGE, 2, 10));
+        field.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, dp(5), 0, dp(5));
+        field.setLayoutParams(params);
         return field;
     }
 
     private Spinner spinner(String[] options) {
-        Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+        Context context = dialogContext();
+        Spinner spinner = new Spinner(context);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(context,
                 android.R.layout.simple_spinner_item, options);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         spinner.setMinimumHeight(dp(54));
+        spinner.setBackgroundTintList(ColorStateList.valueOf(ORANGE));
         return spinner;
     }
 
-    private void enlargeDialogButtons(AlertDialog dialog) {
+    private AlertDialog showDhiDialog(AlertDialog dialog) {
+        // Existing on-show SAVE listeners run first and stay attached.
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new InsetDrawable(
+                    dialogShape(Color.rgb(9, 9, 9), ORANGE, 3, 16), dp(6)));
+            int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(16));
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        if (dialog.getListView() != null) {
+            dialog.getListView().setDivider(dialogShape(Color.rgb(55, 36, 12),
+                    Color.rgb(55, 36, 12), 0, 0));
+            dialog.getListView().setDividerHeight(dp(1));
+        }
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE,
                 AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
-            android.widget.Button button = dialog.getButton(which);
-            if (button != null) {
-                button.setTextSize(18);
-                button.setMinHeight(dp(56));
+            Button button = dialog.getButton(which);
+            if (button == null) {
+                continue;
+            }
+            boolean positive = which == AlertDialog.BUTTON_POSITIVE;
+            button.setTextColor(positive ? Color.BLACK : WHITE);
+            button.setTextSize(16);
+            button.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            button.setAllCaps(true);
+            button.setMinHeight(dp(56));
+            button.setMinimumHeight(dp(56));
+            button.setMinWidth(dp(88));
+            button.setPadding(dp(12), dp(8), dp(12), dp(8));
+            button.setBackgroundTintList(null);
+            button.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(positive ? 0x30000000 : 0x38FF8B00),
+                    dialogShape(positive ? ORANGE : Color.rgb(12, 12, 12),
+                            ORANGE, 2, 10), null));
+            ViewGroup.LayoutParams raw = button.getLayoutParams();
+            if (raw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) raw;
+                params.setMargins(dp(3), dp(4), dp(3), dp(4));
+                button.setLayoutParams(params);
             }
         }
+        return dialog;
     }
 
     private int dp(int value) {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DhiDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FF8B00</item>
+        <item name="android:colorControlNormal">#FF8B00</item>
+        <item name="android:colorControlActivated">#FF8B00</item>
+        <item name="android:colorControlHighlight">#40FF8B00</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#CDD2DC</item>
+        <item name="android:colorBackground">#090909</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
