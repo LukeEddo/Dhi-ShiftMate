@@ -85,7 +85,8 @@ public class MainActivity extends Activity {
     private static final String KEY_STANDARD_HOURS = "standard_hours";
     private static final String KEY_DEFAULT_BREAK_MINUTES = "default_break_minutes";
     private static final String KEY_OT_AFTER = "ot_after";
-    private static final String KEY_OT_DAILY = "ot_daily";
+    private static final String KEY_OT_DAILY = "ot_daily"; // Retained for legacy settings.
+    private static final String KEY_DOUBLE_AFTER_OT = "double_after_ot_hours";
     private static final String KEY_OT_WEEKLY = "ot_weekly";
     private static final String KEY_SHOW_GROSS = "show_gross";
     private static final String KEY_SHOW_WAGE_PER_SHIFT = "show_wage_per_shift";
@@ -719,11 +720,11 @@ public class MainActivity extends Activity {
             } else if (y < 965 && y >= 920) {
                 editTextSetting("Default break minutes", KEY_DEFAULT_BREAK_MINUTES, "0");
             } else if (y >= 1110 && y < 1160) {
-                editTextSetting("Overtime starts after hours", KEY_OT_AFTER, "0");
+                editTextSetting("Daily overtime after (hrs)", KEY_OT_AFTER, "0");
             } else if (y < 1200 && y >= 1160) {
-                editTextSetting("Daily overtime threshold", KEY_OT_DAILY, "0");
+                editTextSetting("Double time after (OT hrs)", KEY_DOUBLE_AFTER_OT, "0");
             } else if (y < 1245 && y >= 1200) {
-                editTextSetting("Weekly overtime threshold", KEY_OT_WEEKLY, "0");
+                editTextSetting("Weekly overtime after (hrs)", KEY_OT_WEEKLY, "0");
             }
             return;
         }
@@ -1721,8 +1722,15 @@ public class MainActivity extends Activity {
             drawFit(canvas, setting("auto_break"), 307, 986, 20, 132, WHITE, false, false);
             drawFit(canvas, breakPolicyText(), 520, 934, 18, 390, WHITE, false, false);
 
+            // Overlay only the old overtime labels, retaining the approved PNG and input outlines.
+            shapePaint.setStyle(Paint.Style.FILL);
+            shapePaint.setColor(Color.BLACK);
+            canvas.drawRect(22, 1110, 296, 1240, shapePaint);
+            drawFit(canvas, "Daily overtime after (hrs):", 30, 1137, 25, 260, WHITE, true, false);
+            drawFit(canvas, "Double time after (OT hrs):", 30, 1178, 25, 260, WHITE, true, false);
+            drawFit(canvas, "Weekly overtime after (hrs):", 30, 1220, 25, 260, WHITE, true, false);
             drawFit(canvas, setting(KEY_OT_AFTER), 308, 1137, 20, 133, WHITE, false, false);
-            drawFit(canvas, setting(KEY_OT_DAILY), 308, 1178, 20, 133, WHITE, false, false);
+            drawFit(canvas, setting(KEY_DOUBLE_AFTER_OT), 308, 1178, 20, 133, WHITE, false, false);
             drawFit(canvas, setting(KEY_OT_WEEKLY), 308, 1220, 20, 133, WHITE, false, false);
             drawPreferenceCheck(canvas, "24_hour", 536, 1131);
             drawPreferenceCheck(canvas, KEY_SHOW_GROSS, 536, 1170);
